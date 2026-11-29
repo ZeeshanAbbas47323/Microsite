@@ -93,18 +93,25 @@ test('theme editor: select, edit, preview, undo; accessible', async ({ page }) =
   await expect(page.getByText('Unsaved changes')).toBeHidden();
 
   // Double-clicking an image (here the empty image of the About block) opens the file picker.
-  const chooser = page.waitForEvent('filechooser');
-  await live.locator('[data-ms-section="home-about"] [data-ms-image]').dblclick();
-  await (
-    await chooser
-  ).setFiles({
+  // After undo the preview reloads; retry until the double-click lands on the settled frame.
+  const png = {
     name: 'shop.png',
     mimeType: 'image/png',
     buffer: Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
       'base64',
     ),
-  });
+  };
+  await expect(async () => {
+    // Caught here so a missed attempt never surfaces as an unhandled rejection later.
+    const waiting = page.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null);
+    await live
+      .locator('[data-ms-section="home-about"] [data-ms-image]')
+      .dblclick({ timeout: 3000 });
+    const chooser = await waiting;
+    if (!chooser) throw new Error('The file picker did not open');
+    await chooser.setFiles(png);
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByText('Unsaved changes')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible();
   await expect(

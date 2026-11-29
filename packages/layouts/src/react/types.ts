@@ -45,6 +45,8 @@ export interface StoreInfo {
     cityShippingRates?: { city: string; fee: string }[];
     /** Product reviews; missing from stores cached before reviews existed. */
     reviews?: { enabled: boolean; buyersOnly: boolean };
+    /** AI shopping assistant available on this store. */
+    assistant?: boolean;
   };
 }
 

@@ -96,6 +96,7 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
             whatsappButton: settings.whatsappButton,
             rtl: settings.rtl,
             reviews: { enabled: settings.reviews.enabled, buyersOnly: settings.reviews.buyersOnly },
+            assistant: deps.assistant.available && settings.assistant.enabled,
           },
         },
         config,
@@ -150,6 +151,17 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
       if (!product) throw notFound('Product');
       const ratings = await deps.reviews.ratings(store, [product.id]);
       return { product: { ...toPublicProduct(product), rating: ratings.get(product.id) ?? null } };
+    },
+  );
+
+  // ---- AI shopping assistant ----
+  app.post(
+    '/public/assistant',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store } = await viewable(request, { allowPreview: false });
+      reply.header('cache-control', 'no-store');
+      return deps.assistant.chat(store, request.body);
     },
   );
 
@@ -290,13 +302,22 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
     { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const { store } = await viewable(request, { allowPreview: false });
-      const { newVisit } = z
-        .object({ newVisit: z.boolean().default(false) })
+      const body = z
+        .object({
+          newVisit: z.boolean().default(false),
+          /** Heartbeat from an open tab: keeps the visitor "on the store now" without a page view. */
+          ping: z.boolean().default(false),
+          sid: z.string().max(64).optional(),
+          path: z.string().max(200).optional(),
+        })
         .parse(request.body ?? {});
-      await deps.analytics.recordPageView(store, {
-        newVisit,
-        userAgent: request.headers['user-agent'],
-      });
+      const human = body.ping
+        ? !/bot|crawl|spider/i.test(request.headers['user-agent'] ?? 'bot')
+        : await deps.analytics.recordPageView(store, {
+            newVisit: body.newVisit,
+            userAgent: request.headers['user-agent'],
+          });
+      if (human) await deps.live.touch(store.id, body);
       return reply.status(204).send();
     },
   );

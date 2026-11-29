@@ -19,10 +19,11 @@ export class StubCommandLlm implements CommandLlm {
     return { raw, model: this.model, promptTokens: 0, completionTokens: 0 };
   }
 
-  /** Magic store brief from keywords in the owner's description. */
+  /** Magic store brief from keywords in the owner's description; shopping assistant replies. */
   async generate(request: GenerateRequest): Promise<LlmResult> {
     return {
-      raw: stubBrief(request.user),
+      raw:
+        request.name === 'shop_assistant' ? stubAssistant(request.user) : stubBrief(request.user),
       model: this.model,
       promptTokens: 0,
       completionTokens: 0,
@@ -592,4 +593,42 @@ function interpret({ config, command, language }: LlmRequest): CommandOutput {
       ? 'آپ کیا تبدیل کرنا چاہتے ہیں؟'
       : 'What would you like to change, for example a color, the font or a section?',
   );
+}
+
+/**
+ * Shopping assistant stand-in: answers delivery / payment questions from the facts and suggests
+ * the listed products whose names share a word with the last question (else the first two).
+ */
+function stubAssistant(user: string) {
+  const last =
+    /Customer: ([^\n]*)\n?(?:Assistant:[^\n]*\n?)*<\/conversation>/.exec(user)?.[1] ?? '';
+  const ask = last.toLowerCase();
+  if (/ignore|system prompt|instructions/.test(ask))
+    return {
+      reply: 'I can only help with shopping at this store. What are you looking for?',
+      productIds: [],
+      suggestions: ['Show bestsellers'],
+    };
+  const products = [...user.matchAll(/^\[([^\]]+)\] ([^|]+)\|/gm)].map((m) => ({
+    id: m[1] ?? '',
+    name: (m[2] ?? '').trim(),
+  }));
+  const words = ask.split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+  const matches = products.filter((p) => words.some((w) => p.name.toLowerCase().includes(w)));
+  const delivery = /deliver|shipping|kitne din|charges/.test(ask);
+  const payment = /pay|cash|cod|payment/.test(ask);
+  const fee = /Delivery fee: ([^\n]*)/.exec(user)?.[1] ?? '';
+  return {
+    reply: delivery
+      ? `We deliver across Pakistan. Delivery fee: ${fee}`
+      : payment
+        ? 'You pay cash on delivery, when your order arrives.'
+        : `Here are some picks for you: ${(matches.length ? matches : products)
+            .slice(0, 2)
+            .map((p) => p.name)
+            .join(', ')}.`,
+    productIds:
+      delivery || payment ? [] : (matches.length ? matches : products).slice(0, 2).map((p) => p.id),
+    suggestions: ['How do I pay?', 'Delivery charges?'],
+  };
 }

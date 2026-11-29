@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import { AccountApp } from '@/components/account/AccountApp';
+import { ShopAssistant } from '@/components/assistant/ShopAssistant';
 import { AddToCart } from '@/components/cart/AddToCart';
 import { Carousels } from '@/components/Carousels';
 import { CartView } from '@/components/cart/CartView';
@@ -175,7 +176,17 @@ async function Shell({
           <PreviewBridge />
         </>
       ) : (
-        <VisitBeacon />
+        <>
+          <VisitBeacon />
+          {data.store.settings.assistant ? (
+            <ShopAssistant
+              storeName={data.config.business.name}
+              raised={
+                data.store.settings.whatsappButton && Boolean(data.config.business.contact.whatsapp)
+              }
+            />
+          ) : null}
+        </>
       )}
     </SiteShell>
   );

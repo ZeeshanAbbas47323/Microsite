@@ -34,6 +34,8 @@ import type { DiscountService } from './discounts/discount-service';
 import { customerRoutes } from './routes/customers';
 import { reviewRoutes } from './routes/reviews';
 import type { ReviewService } from './reviews/review-service';
+import type { LiveService } from './stores/live';
+import type { AssistantService } from './assistant/assistant-service';
 import type { CheckoutService } from './orders/checkout-service';
 import type { OrderTrackingService } from './orders/order-tracking';
 import type { AnalyticsService } from './stores/analytics';
@@ -61,6 +63,8 @@ export interface AppDeps {
   customers: CustomerService;
   discounts: DiscountService;
   reviews: ReviewService;
+  live: LiveService;
+  assistant: AssistantService;
   magic: MagicStoreService;
   commands: CommandService;
   revalidator: SiteRevalidator;

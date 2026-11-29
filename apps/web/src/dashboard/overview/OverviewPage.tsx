@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Notice } from '@/components/ui';
 import { formatMoney } from '@/lib/money';
 import { api } from '../api';
+import { LiveGlobe } from '../live/LiveGlobe';
 import { StatusBadge } from '../DashboardShell';
 import { useT } from '../i18n';
 import { formatDate, SyncBadge, type OrderRow } from '../Overview';
@@ -583,12 +584,9 @@ export function OverviewPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
-      <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#003a85,#0074fc_55%,#1a8bff)] p-6 text-white shadow-lg sm:p-8">
-        <div
-          className="pointer-events-none absolute -end-16 -top-24 h-64 w-64 rounded-full bg-white/10 blur-2xl"
-          aria-hidden="true"
-        />
-        <div className="relative flex flex-wrap items-start justify-between gap-6">
+      <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#003a85,#0074fc_55%,#1a8bff)] p-6 text-white shadow-lg sm:p-8 md:min-h-[230px]">
+        <LiveGlobe />
+        <div className="pointer-events-none relative flex flex-col gap-6 md:max-w-[60%] [&_a,&_button]:pointer-events-auto">
           <div className="space-y-2">
             <p className="text-sm text-white/80">{greeting()} 👋</p>
             <h1 className="text-3xl font-bold tracking-tight">{store.name}</h1>

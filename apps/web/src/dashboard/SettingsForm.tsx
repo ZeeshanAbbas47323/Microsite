@@ -208,6 +208,13 @@ export function SettingsForm({ rootDomain }: { rootDomain: string }) {
                 onChange={(v) => patchSettings('options', { whatsappButton: v })}
               />
               <Toggle
+                label="AI shopping assistant"
+                description="A chat on your store that answers customers from your products, delivery fees and FAQ, in Urdu, Roman Urdu or English."
+                checked={settings.assistant?.enabled !== false}
+                disabled={busy === 'options'}
+                onChange={(v) => patchSettings('options', { assistant: { enabled: v } })}
+              />
+              <Toggle
                 label="Right-to-left layout"
                 description="For stores written in Urdu."
                 checked={settings.rtl}

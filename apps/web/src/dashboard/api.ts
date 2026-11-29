@@ -61,6 +61,7 @@ export interface StoreSettings {
   whatsappButton: boolean;
   rtl: boolean;
   reviews: { enabled: boolean; autoPublish: boolean; buyersOnly: boolean };
+  assistant?: { enabled: boolean };
 }
 
 export interface Store {

@@ -28,6 +28,8 @@ export const storeSettingsSchema = z.strictObject({
       buyersOnly: z.boolean(),
     })
     .default({ enabled: true, autoPublish: false, buyersOnly: false }),
+  /** AI shopping assistant chat on the storefront. */
+  assistant: z.strictObject({ enabled: z.boolean() }).default({ enabled: true }),
 });
 export type StoreSettings = z.infer<typeof storeSettingsSchema>;
 
@@ -39,6 +41,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsappButton: true,
   rtl: false,
   reviews: { enabled: true, autoPublish: false, buyersOnly: false },
+  assistant: { enabled: true },
 };
 
 /** Partial update accepted by `PATCH /stores/:id/settings`. */
@@ -50,17 +53,19 @@ export const storeSettingsPatchSchema = z.strictObject({
   whatsappButton: z.boolean().optional(),
   rtl: z.boolean().optional(),
   reviews: storeSettingsSchema.shape.reviews.unwrap().partial().optional(),
+  assistant: storeSettingsSchema.shape.assistant.unwrap().partial().optional(),
   /** Changing it keeps the old subdomain redirecting for 30 days (FR-6.6). */
   subdomain: z.string().optional(),
 });
 export type StoreSettingsPatch = z.infer<typeof storeSettingsPatchSchema>;
 
 export function mergeSettings(current: StoreSettings, patch: StoreSettingsPatch): StoreSettings {
-  const { subdomain: _subdomain, notifications, reviews, ...rest } = patch;
+  const { subdomain: _subdomain, notifications, reviews, assistant, ...rest } = patch;
   return storeSettingsSchema.parse({
     ...current,
     ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
     notifications: { ...current.notifications, ...notifications },
     reviews: { ...current.reviews, ...reviews },
+    assistant: { ...current.assistant, ...assistant },
   });
 }

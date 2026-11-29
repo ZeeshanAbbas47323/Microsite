@@ -63,6 +63,13 @@ export async function merchantCommerceRoutes(app: FastifyInstance, deps: AppDeps
     return { order: await deps.merchantOrders.retrySync(authOf(request).getorioTenantId, id, oid) };
   });
 
+  // Live Sales Room: polled every few seconds by the dashboard.
+  app.get('/stores/:id/live', async (request, reply) => {
+    const { id } = storeParams.parse(request.params);
+    reply.header('cache-control', 'no-store');
+    return deps.live.snapshot(authOf(request).getorioTenantId, id);
+  });
+
   app.post('/stores/:id/preview-token', async (request) => {
     const { id } = storeParams.parse(request.params);
     const store = await deps.stores.get(authOf(request).getorioTenantId, id);

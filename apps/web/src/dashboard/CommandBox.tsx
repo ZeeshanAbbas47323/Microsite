@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Notice, Spinner } from '@/components/ui';
 import { api, ApiError } from './api';
 import { useT } from './i18n';
+import { useVoice, type VoiceLang } from './useVoice';
+
+const MIC =
+  'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8';
 
 interface Warning {
   code: string;
@@ -41,6 +45,7 @@ export function CommandBox({
   onProposal,
   onApplied,
   onUndone,
+  listenSignal = 0,
 }: {
   storeId: string;
   /** Shown instead of the box (e.g. unsaved manual edits). */
@@ -50,6 +55,8 @@ export function CommandBox({
   onProposal: (commandId: string | null) => void;
   onApplied: () => Promise<void>;
   onUndone: () => Promise<void>;
+  /** Bump to start listening right away (the editor's mic button). */
+  listenSignal?: number;
 }) {
   const t = useT();
   const [command, setCommand] = useState('');
@@ -58,6 +65,16 @@ export function CommandBox({
   const [error, setError] = useState<string | null>(null);
   const [undoVersionId, setUndoVersionId] = useState<string | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>('ur-PK');
+  const voice = useVoice((text) => {
+    setCommand(text);
+    void ask(text);
+  });
+  const { start: startVoice, supported: voiceSupported } = voice;
+  useEffect(() => {
+    if (listenSignal && voiceSupported && !disabledReason) startVoice(voiceLang);
+    // Only a new signal starts listening (voiceSupported flips once, on mount).
+  }, [listenSignal, voiceSupported]);
 
   const loadUsage = useCallback(
     () =>
@@ -178,10 +195,40 @@ export function CommandBox({
               void ask(command);
             }}
           >
+            {voice.supported ? (
+              <button
+                type="button"
+                onClick={() => (voice.listening ? voice.stop() : voice.start(voiceLang))}
+                disabled={busy !== null || left === 0}
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? t('Stop listening') : t('Speak a change')}
+                title={voice.listening ? t('Stop listening') : t('Speak a change')}
+                className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition disabled:opacity-50 ${voice.listening ? 'bg-red-600' : 'bg-brand-600 hover:bg-brand-700'}`}
+              >
+                {voice.listening ? (
+                  <span
+                    className="absolute inset-0 animate-ping rounded-full bg-red-500/60"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <svg
+                  viewBox="0 0 24 24"
+                  className="relative h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={MIC} />
+                </svg>
+              </button>
+            ) : null}
             <label className="flex-1">
               <span className="sr-only">{t('Describe a design change')}</span>
               <input
-                value={command}
+                value={voice.listening ? voice.transcript : command}
                 onChange={(e) => setCommand(e.target.value)}
                 maxLength={300}
                 placeholder={t('e.g. Make the navbar dark blue')}
@@ -193,6 +240,50 @@ export function CommandBox({
               {t('Suggest')}
             </Button>
           </form>
+          {voice.supported ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600">
+              <span>{t('Speak in')}</span>
+              {(
+                [
+                  ['ur-PK', 'اردو / Roman Urdu'],
+                  ['en-US', 'English'],
+                ] as const
+              ).map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={voiceLang === code}
+                  onClick={() => setVoiceLang(code)}
+                  className={`rounded-full px-2.5 py-0.5 ring-1 ${voiceLang === code ? 'bg-neutral-900 text-white ring-neutral-900' : 'bg-white text-neutral-700 ring-neutral-200 hover:ring-brand-300'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {voice.listening ? (
+            <div
+              role="status"
+              className="flex items-center gap-3 rounded-lg bg-white p-3 text-sm ring-1 ring-red-200"
+            >
+              <span className="flex h-6 items-end gap-0.5" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <span
+                    key={i}
+                    className="w-1 animate-pulse rounded-full bg-red-500"
+                    style={{
+                      height: `${[40, 80, 100, 70, 50][i]}%`,
+                      animationDelay: `${i * 120}ms`,
+                    }}
+                  />
+                ))}
+              </span>
+              <span className="text-neutral-800">
+                {voice.transcript || t('Listening… say what to change')}
+              </span>
+            </div>
+          ) : null}
+          {voice.error ? <Notice tone="error">{voice.error}</Notice> : null}
           <div className="flex flex-wrap gap-2" aria-label={t('Examples')}>
             {EXAMPLES.map((ex) => (
               <button

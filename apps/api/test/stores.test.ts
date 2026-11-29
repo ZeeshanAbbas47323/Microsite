@@ -315,6 +315,7 @@ describe('settings (FR-6.6)', () => {
       whatsappButton: false,
       rtl: false,
       reviews: { enabled: true, autoPublish: false, buyersOnly: false },
+      assistant: { enabled: true },
     });
   });
 

@@ -50,6 +50,8 @@ export const PATHS = {
   header: 'M4 4h16v6H4zM4 14h16M4 18h10',
   footer: 'M4 14h16v6H4zM4 6h16M4 10h10',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  pulse: 'M3 12h4l3-8 4 16 3-8h4',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8',
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
   alert: 'M12 3l10 18H2zM12 10v4M12 17h.01',
   trendUp: 'M3 17l6-6 4 4 8-8M15 7h6v6',

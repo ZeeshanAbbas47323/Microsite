@@ -1,4 +1,6 @@
 import { ReviewService } from '../src/reviews/review-service';
+import { LiveService } from '../src/stores/live';
+import { AssistantService } from '../src/assistant/assistant-service';
 import { CustomerAccountService } from '../src/customers/customer-accounts';
 import { CustomerService } from '../src/customers/customer-service';
 import { DiscountService } from '../src/discounts/discount-service';
@@ -170,6 +172,8 @@ export async function createTestApp(
     customers: new CustomerService(d, stores, () => new Date(options.now?.() ?? Date.now())),
     discounts: new DiscountService(d, stores),
     reviews: new ReviewService(d, stores, catalog, accounts, revalidator),
+    assistant: new AssistantService(catalog, commandLlm, cache),
+    live: new LiveService(d, stores, catalog, null, () => new Date(options.now?.() ?? Date.now())),
     checkout: new CheckoutService(d, catalog, queue, {
       accounts,
       onOrderPlaced: () => metrics.ordersPlaced.inc(),

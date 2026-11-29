@@ -17,6 +17,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: PATHS.home },
+  { href: '/dashboard/live', label: 'Live', icon: PATHS.pulse },
   { href: '/dashboard/orders', label: 'Orders', icon: PATHS.orders },
   { href: '/dashboard/products', label: 'Products', icon: PATHS.products },
   { href: '/dashboard/customers', label: 'Customers', icon: PATHS.customers },

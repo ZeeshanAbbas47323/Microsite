@@ -236,6 +236,7 @@ export function ThemeEditor() {
   const [magicOpen, setMagicOpen] = useState(() => params.get('magic') === '1');
   const [shareOpen, setShareOpen] = useState(() => params.get('share') === '1');
   const [revealSignal, setRevealSignal] = useState(0);
+  const [listenSignal, setListenSignal] = useState(0);
   const [addingPage, setAddingPage] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [saving, setSaving] = useState(false);
@@ -817,6 +818,15 @@ export function ThemeEditor() {
               <span className="sr-only xl:hidden">Magic Store</span>
             </button>
             <IconButton
+              label={t('Speak a change')}
+              onClick={() => {
+                setDrawer('ai');
+                setListenSignal((n) => n + 1);
+              }}
+            >
+              <Icon d={PATHS.mic} />
+            </IconButton>
+            <IconButton
               label={t('AI assistant')}
               pressed={drawer === 'ai'}
               onClick={() => setDrawer(drawer === 'ai' ? null : 'ai')}
@@ -1093,6 +1103,7 @@ export function ThemeEditor() {
                   <div className="p-4">
                     <CommandBox
                       storeId={store.id}
+                      listenSignal={listenSignal}
                       language={locale}
                       disabledReason={
                         dirty
