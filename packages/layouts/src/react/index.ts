@@ -8,4 +8,5 @@ export { AnnouncementBar } from './AnnouncementBar';
 export { SiteShell, PageHeader } from './SiteShell';
 export { ProductCard, ProductList } from './ProductCard';
 export { ProductDetail } from './ProductDetail';
+export { Stars } from './Stars';
 export { Sections } from './sections';

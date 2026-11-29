@@ -162,6 +162,7 @@ const UR: Record<string, string> = {
   'Try one of these:': 'ان میں سے کوئی آزمائیں:',
   Redo: 'دوبارہ کریں',
   'AI assistant': 'AI اسسٹنٹ',
+  Reviews: 'ریویوز',
   'Version history': 'ورژن ہسٹری',
   'Uploading image…': 'تصویر اپ لوڈ ہو رہی ہے…',
   'Upload failed': 'اپ لوڈ نہیں ہو سکا',

@@ -314,6 +314,7 @@ describe('settings (FR-6.6)', () => {
       notifications: { customerEmail: true, customerMessage: true },
       whatsappButton: false,
       rtl: false,
+      reviews: { enabled: true, autoPublish: false, buyersOnly: false },
     });
   });
 

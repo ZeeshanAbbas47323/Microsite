@@ -21,6 +21,8 @@ export interface PublicProduct {
     price: string;
     inStock: boolean;
   }[];
+  /** Published reviews: average stars and how many. Null or missing when there are none. */
+  rating?: { average: number; count: number } | null;
 }
 
 /** A product category with one of its product photos, for "Shop by category" tiles. */
@@ -41,6 +43,8 @@ export interface StoreInfo {
     freeShippingThreshold: string | null;
     /** Missing from stores cached before Phase 3. */
     cityShippingRates?: { city: string; fee: string }[];
+    /** Product reviews; missing from stores cached before reviews existed. */
+    reviews?: { enabled: boolean; buyersOnly: boolean };
   };
 }
 

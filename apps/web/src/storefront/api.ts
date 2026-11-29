@@ -106,3 +106,38 @@ export async function getProduct(mode: Mode, id: string): Promise<PublicProduct 
     throw error;
   }
 }
+
+export interface PublicReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  authorName: string;
+  verified: boolean;
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+}
+
+export interface ReviewsResponse {
+  enabled: boolean;
+  buyersOnly: boolean;
+  summary: { average: number; count: number; distribution: number[] } | null;
+  items: PublicReview[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** First page of a product's published reviews; null when they cannot be loaded. */
+export async function getReviews(mode: Mode, productId: string): Promise<ReviewsResponse | null> {
+  try {
+    return await get<ReviewsResponse>(
+      `/public/products/${encodeURIComponent(productId)}/reviews`,
+      mode,
+      { pageSize: 6 },
+    );
+  } catch {
+    return null;
+  }
+}

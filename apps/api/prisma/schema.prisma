@@ -57,6 +57,12 @@ enum DiscountType {
   free_shipping
 }
 
+enum ReviewStatus {
+  pending
+  published
+  hidden
+}
+
 enum OrderStatus {
   pending_sync
   synced
@@ -111,6 +117,7 @@ model Store {
   dailyStats    StoreDailyStat[]
   customers     Customer[]
   discounts     Discount[]
+  reviews       ProductReview[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -245,6 +252,7 @@ model Order {
   items    OrderItem[]
   customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   discount Discount?   @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  reviews  ProductReview[]
 
   /// Idempotency keys come from browsers, so they are unique per store, not globally.
   @@unique([storeId, idempotencyKey])
@@ -358,6 +366,7 @@ model Customer {
   store     Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
   addresses CustomerAddress[]
   orders    Order[]
+  reviews   ProductReview[]
 
   @@unique([storeId, phone])
   @@unique([storeId, email])
@@ -414,4 +423,45 @@ model Discount {
   @@unique([storeId, code])
   @@index([storeId, createdAt])
   @@map("discounts")
+}
+
+/// Customer reviews of a product. Shown on the storefront once published (by the merchant, or
+/// right away when the store publishes reviews automatically).
+model ProductReview {
+  id               String       @id @db.Char(36)
+  storeId          String       @map("store_id") @db.Char(36)
+  getorioTenantId  String       @map("getorio_tenant_id") @db.VarChar(64)
+  getorioProductId String       @map("getorio_product_id") @db.VarChar(64)
+  /// Product name when the review was written (for the dashboard if the product goes away).
+  productName      String       @map("product_name") @db.VarChar(200)
+  /// 1 to 5 stars.
+  rating           Int          @db.TinyInt
+  title            String?      @db.VarChar(100)
+  body             String       @db.VarChar(2000)
+  /// Name shown with the review.
+  authorName       String       @map("author_name") @db.VarChar(60)
+  /// +923XXXXXXXXX. Merchant-only; never shown on the storefront.
+  authorPhone      String?      @map("author_phone") @db.VarChar(20)
+  customerId       String?      @map("customer_id") @db.Char(36)
+  /// The order that proves the purchase (verified buyer).
+  orderId          String?      @map("order_id") @db.Char(36)
+  verified         Boolean      @default(false)
+  status           ReviewStatus @default(pending)
+  /// The store's public answer, shown under the review.
+  reply            String?      @db.VarChar(1000)
+  repliedAt        DateTime?    @map("replied_at") @db.DateTime(3)
+  publishedAt      DateTime?    @map("published_at") @db.DateTime(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, getorioProductId, status, createdAt])
+  @@index([storeId, status, createdAt])
+  @@index([storeId, createdAt])
+  @@index([customerId])
+  @@index([orderId])
+  @@map("product_reviews")
 }

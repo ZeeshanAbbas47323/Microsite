@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './icons';
 import { ProductList } from './ProductCard';
+import { Stars } from './Stars';
 import { formatMoney } from './theme';
 import type { PublicProduct, RenderContext } from './types';
 import { variantFor } from './variants';
@@ -10,11 +11,14 @@ export function ProductDetail({
   ctx,
   product,
   purchase,
+  reviews,
   related = [],
 }: {
   ctx: RenderContext;
   product: PublicProduct;
   purchase: ReactNode;
+  /** The app's reviews block (summary, list and form), shown under the product. */
+  reviews?: ReactNode;
   /** Other products to suggest below (same category first). */
   related?: PublicProduct[];
 }) {
@@ -115,6 +119,15 @@ export function ProductDetail({
 
           <div className="space-y-3">
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{product.name}</h1>
+            {product.rating?.count && reviews ? (
+              <a href="#reviews" className="inline-flex items-center gap-2 text-sm hover:underline">
+                <Stars value={product.rating.average} />
+                <span>
+                  {product.rating.average.toFixed(1)} ·{' '}
+                  {product.rating.count === 1 ? '1 review' : `${product.rating.count} reviews`}
+                </span>
+              </a>
+            ) : null}
             <p className="flex flex-wrap items-baseline gap-3">
               <span className="text-2xl font-bold">
                 {formatMoney(product.price, product.currency)}
@@ -177,6 +190,21 @@ export function ProductDetail({
           ) : null}
         </div>
       </article>
+
+      {reviews ? (
+        <section
+          id="reviews"
+          aria-labelledby="reviews-title"
+          className={`${v.section} scroll-mt-20 border-t border-[var(--ms-border)]`}
+        >
+          <div className={`${v.container} space-y-8`}>
+            <h2 id="reviews-title" className={v.heading}>
+              Customer reviews
+            </h2>
+            {reviews}
+          </div>
+        </section>
+      ) : null}
 
       {related.length ? (
         <section className={`${v.section} border-t border-[var(--ms-border)]`}>

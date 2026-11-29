@@ -1,3 +1,4 @@
+import { ReviewService } from '../src/reviews/review-service';
 import { CustomerAccountService } from '../src/customers/customer-accounts';
 import { CustomerService } from '../src/customers/customer-service';
 import { DiscountService } from '../src/discounts/discount-service';
@@ -44,6 +45,7 @@ export function testDb(): Db {
 }
 
 const TABLES = [
+  'product_reviews',
   'order_items',
   'orders',
   'discounts',
@@ -167,6 +169,7 @@ export async function createTestApp(
     accounts,
     customers: new CustomerService(d, stores, () => new Date(options.now?.() ?? Date.now())),
     discounts: new DiscountService(d, stores),
+    reviews: new ReviewService(d, stores, catalog, accounts, revalidator),
     checkout: new CheckoutService(d, catalog, queue, {
       accounts,
       onOrderPlaced: () => metrics.ordersPlaced.inc(),

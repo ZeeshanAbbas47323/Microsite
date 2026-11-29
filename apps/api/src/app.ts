@@ -32,6 +32,8 @@ import type { CustomerAccountService } from './customers/customer-accounts';
 import type { CustomerService } from './customers/customer-service';
 import type { DiscountService } from './discounts/discount-service';
 import { customerRoutes } from './routes/customers';
+import { reviewRoutes } from './routes/reviews';
+import type { ReviewService } from './reviews/review-service';
 import type { CheckoutService } from './orders/checkout-service';
 import type { OrderTrackingService } from './orders/order-tracking';
 import type { AnalyticsService } from './stores/analytics';
@@ -58,6 +60,7 @@ export interface AppDeps {
   accounts: CustomerAccountService;
   customers: CustomerService;
   discounts: DiscountService;
+  reviews: ReviewService;
   magic: MagicStoreService;
   commands: CommandService;
   revalidator: SiteRevalidator;
@@ -123,6 +126,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
       await storeRoutes(api, deps);
       await api.register(async (scope) => merchantCommerceRoutes(scope, deps));
       await api.register(async (scope) => customerRoutes(scope, deps));
+      await api.register(async (scope) => reviewRoutes(scope, deps));
       await api.register(async (scope) => publicRoutes(scope, deps));
       await api.register(async (scope) => webhookRoutes(scope, deps));
       await api.register(async (scope) => assetRoutes(scope, deps));

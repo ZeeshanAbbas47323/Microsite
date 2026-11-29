@@ -418,3 +418,23 @@ describe('slideshow', () => {
     expect(html).not.toContain('class="absolute inset-0 z-10"');
   });
 });
+
+describe('ratings', () => {
+  it('shows stars on product cards and the product page only when there are reviews', () => {
+    const rated = { ...product, rating: { average: 4.5, count: 12 } };
+    const card = renderToStaticMarkup(
+      <SiteShell ctx={ctx()}>
+        <ProductDetail ctx={ctx()} product={rated} purchase={null} reviews={<p>List</p>} />
+      </SiteShell>,
+    );
+    expect(card).toContain('Rated 4.5 out of 5');
+    expect(card).toContain('12 reviews');
+    expect(card).toContain('id="reviews"');
+
+    const plain = renderToStaticMarkup(
+      <ProductDetail ctx={ctx()} product={product} purchase={null} />,
+    );
+    expect(plain).not.toContain('Rated');
+    expect(plain).not.toContain('id="reviews"');
+  });
+});

@@ -1,3 +1,4 @@
+import { Stars } from './Stars';
 import { formatMoney } from './theme';
 import type { PublicProduct, RenderContext } from './types';
 import { variantFor } from './variants';
@@ -57,6 +58,14 @@ export function ProductCard({
         <Heading className="line-clamp-2 text-sm font-semibold sm:text-base">
           {product.name}
         </Heading>
+        {product.rating?.count ? (
+          <p className="flex items-center gap-1.5 text-xs text-[var(--ms-muted)]">
+            <Stars value={product.rating.average} className="h-3.5 w-3.5" />
+            <span>
+              {product.rating.average.toFixed(1)} ({product.rating.count})
+            </span>
+          </p>
+        ) : null}
         <p className="mt-auto flex items-baseline gap-2 text-sm">
           <span className="font-bold">{formatMoney(product.price, product.currency)}</span>
           {onSale ? (

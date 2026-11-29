@@ -19,11 +19,12 @@ import { CheckoutForm } from '@/components/cart/CheckoutForm';
 import { OrderConfirmation } from '@/components/cart/OrderConfirmation';
 import { TrackOrderForm } from '@/components/cart/TrackOrderForm';
 import { PreviewBridge } from '@/components/PreviewBridge';
+import { ProductReviews } from '@/components/reviews/ProductReviews';
 import { PreviewScrollKeeper } from '@/components/PreviewScrollKeeper';
 import { VisitBeacon } from '@/components/VisitBeacon';
 import { serverEnv, storefrontUrl } from '@/lib/env';
 import { fontFamilyFor } from '@/lib/fonts';
-import { getProduct, getProducts, type Mode, type StoreResponse } from './api';
+import { getProduct, getProducts, getReviews, type Mode, type StoreResponse } from './api';
 import { buildContext, findPage, hrefBuilder, loadStore, PreviewBanner } from './context';
 import { JsonLd } from './json-ld';
 
@@ -392,12 +393,16 @@ export async function ProductPage({ params }: Props<{ id: string }>) {
   const product = await getProduct(mode, decodeURIComponent(p.id));
   if (!product) notFound();
   // "You may also like": same category first, then featured products.
-  const [sameCategory, featured] = await Promise.all([
+  const [sameCategory, featured, reviews] = await Promise.all([
     product.category
       ? getProducts(mode, { pageSize: 8, category: product.category.id })
       : Promise.resolve(null),
     getProducts(mode, { pageSize: 8, featured: true }),
+    data.store.settings.reviews?.enabled === false
+      ? Promise.resolve(null)
+      : getReviews(mode, product.id),
   ]);
+  const rated = reviews?.enabled && reviews.summary?.count ? reviews : null;
   const related = [...(sameCategory?.items ?? []), ...featured.items]
     .filter((x, i, all) => x.id !== product.id && all.findIndex((y) => y.id === x.id) === i)
     .slice(0, 4);
@@ -427,6 +432,25 @@ export async function ProductPage({ params }: Props<{ id: string }>) {
                     : 'https://schema.org/OutOfStock',
                   url,
                 },
+                ...(rated?.summary
+                  ? {
+                      aggregateRating: {
+                        '@type': 'AggregateRating',
+                        ratingValue: rated.summary.average,
+                        reviewCount: rated.summary.count,
+                        bestRating: 5,
+                        worstRating: 1,
+                      },
+                      review: rated.items.slice(0, 5).map((r) => ({
+                        '@type': 'Review',
+                        reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5 },
+                        author: { '@type': 'Person', name: r.authorName },
+                        datePublished: r.createdAt.slice(0, 10),
+                        ...(r.title ? { name: r.title } : {}),
+                        reviewBody: r.body,
+                      })),
+                    }
+                  : {}),
               },
               {
                 '@context': 'https://schema.org',
@@ -443,6 +467,16 @@ export async function ProductPage({ params }: Props<{ id: string }>) {
             ctx={ctx}
             product={product}
             purchase={<AddToCart product={product} cartHref={href('/cart')} />}
+            reviews={
+              reviews?.enabled ? (
+                <ProductReviews
+                  key={product.id}
+                  productId={product.id}
+                  storeName={data.config.business.name}
+                  initial={reviews}
+                />
+              ) : undefined
+            }
             related={related}
           />
         </>

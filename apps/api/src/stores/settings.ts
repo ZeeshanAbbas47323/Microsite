@@ -17,6 +17,17 @@ export const storeSettingsSchema = z.strictObject({
   }),
   whatsappButton: z.boolean(),
   rtl: z.boolean(),
+  /** Product reviews (Phase 3). Stores saved before reviews existed get the defaults. */
+  reviews: z
+    .strictObject({
+      /** Customers can read and write reviews. */
+      enabled: z.boolean(),
+      /** New reviews go live at once instead of waiting for the merchant. */
+      autoPublish: z.boolean(),
+      /** Only customers with an order for the product may review it. */
+      buyersOnly: z.boolean(),
+    })
+    .default({ enabled: true, autoPublish: false, buyersOnly: false }),
 });
 export type StoreSettings = z.infer<typeof storeSettingsSchema>;
 
@@ -27,6 +38,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   notifications: { customerEmail: true, customerMessage: false },
   whatsappButton: true,
   rtl: false,
+  reviews: { enabled: true, autoPublish: false, buyersOnly: false },
 };
 
 /** Partial update accepted by `PATCH /stores/:id/settings`. */
@@ -37,16 +49,18 @@ export const storeSettingsPatchSchema = z.strictObject({
   notifications: storeSettingsSchema.shape.notifications.partial().optional(),
   whatsappButton: z.boolean().optional(),
   rtl: z.boolean().optional(),
+  reviews: storeSettingsSchema.shape.reviews.unwrap().partial().optional(),
   /** Changing it keeps the old subdomain redirecting for 30 days (FR-6.6). */
   subdomain: z.string().optional(),
 });
 export type StoreSettingsPatch = z.infer<typeof storeSettingsPatchSchema>;
 
 export function mergeSettings(current: StoreSettings, patch: StoreSettingsPatch): StoreSettings {
-  const { subdomain: _subdomain, notifications, ...rest } = patch;
+  const { subdomain: _subdomain, notifications, reviews, ...rest } = patch;
   return storeSettingsSchema.parse({
     ...current,
     ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
     notifications: { ...current.notifications, ...notifications },
+    reviews: { ...current.reviews, ...reviews },
   });
 }

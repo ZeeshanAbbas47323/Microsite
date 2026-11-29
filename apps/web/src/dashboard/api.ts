@@ -60,6 +60,7 @@ export interface StoreSettings {
   notifications: { customerEmail: boolean; customerMessage: boolean };
   whatsappButton: boolean;
   rtl: boolean;
+  reviews: { enabled: boolean; autoPublish: boolean; buyersOnly: boolean };
 }
 
 export interface Store {

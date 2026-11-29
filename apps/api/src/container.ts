@@ -24,6 +24,7 @@ import { AnalyticsService } from './stores/analytics';
 import { MagicStoreService } from './stores/magic';
 import { MerchantOrderService } from './orders/merchant-orders';
 import { BullOrderSyncQueue, OrderSyncService, type Alert } from './orders/order-sync';
+import { ReviewService } from './reviews/review-service';
 import { HttpSiteRevalidator } from './stores/http-revalidator';
 import { createDnsLookup, DomainService } from './stores/domains';
 import { CustomerAccountService } from './customers/customer-accounts';
@@ -114,10 +115,12 @@ export function createContainer(
       : undefined;
 
   const accounts = new CustomerAccountService(db, cache);
+  const reviews = new ReviewService(db, stores, catalog, accounts, revalidator);
   const deps: AppDeps = {
     accounts,
     customers: new CustomerService(db, stores),
     discounts: new DiscountService(db, stores),
+    reviews,
     db,
     redis,
     sessions: new SessionManager(new RedisSessionStore(redis, env.SESSION_SECRET)),

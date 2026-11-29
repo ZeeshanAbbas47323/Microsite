@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppDeps } from '../app';
 import { PRODUCT_SORTS, toPublicProduct } from '../catalog/catalog-service';
 import { AppError, notFound } from '../lib/errors';
+import { PUBLIC_REVIEW_SORTS } from '../reviews/review-service';
 import { idempotencyKeySchema } from '../orders/checkout-service';
 import { verifyPreviewToken } from '../public/preview';
 import { loadLivePreview } from '../stores/live-preview';
@@ -94,6 +95,7 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
             cityShippingRates: settings.cityShippingRates,
             whatsappButton: settings.whatsappButton,
             rtl: settings.rtl,
+            reviews: { enabled: settings.reviews.enabled, buyersOnly: settings.reviews.buyersOnly },
           },
         },
         config,
@@ -127,7 +129,14 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
         sort: q.sort,
       });
       reply.header('cache-control', 'public, max-age=30');
-      return { ...res, items: res.items.map(toPublicProduct) };
+      const ratings = await deps.reviews.ratings(
+        store,
+        res.items.map((p) => p.id),
+      );
+      return {
+        ...res,
+        items: res.items.map((p) => ({ ...toPublicProduct(p), rating: ratings.get(p.id) ?? null })),
+      };
     },
   );
 
@@ -139,7 +148,39 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
       const { id } = z.object({ id: z.string().min(1).max(64) }).parse(request.params);
       const product = await deps.catalog.find(store.getorioTenantId, id);
       if (!product) throw notFound('Product');
-      return { product: toPublicProduct(product) };
+      const ratings = await deps.reviews.ratings(store, [product.id]);
+      return { product: { ...toPublicProduct(product), rating: ratings.get(product.id) ?? null } };
+    },
+  );
+
+  // ---- Product reviews ----
+  app.get(
+    '/public/products/:id/reviews',
+    { config: { rateLimit: { max: 300, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store, isPreview } = await viewable(request, { allowPreview: true });
+      const { id } = z.object({ id: z.string().min(1).max(64) }).parse(request.params);
+      const q = z
+        .object({
+          page: z.coerce.number().int().min(1).max(500).default(1),
+          pageSize: z.coerce.number().int().min(1).max(20).default(6),
+          sort: z.enum(PUBLIC_REVIEW_SORTS).default('newest'),
+        })
+        .parse(request.query);
+      reply.header('cache-control', isPreview ? 'no-store' : 'public, max-age=30');
+      return deps.reviews.publicList(store, id, q);
+    },
+  );
+
+  app.post(
+    '/public/reviews',
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store } = await viewable(request, { allowPreview: false });
+      reply.header('cache-control', 'no-store');
+      return reply
+        .status(201)
+        .send(await deps.reviews.submit(store, request.body, tokenOf(request)));
     },
   );
 

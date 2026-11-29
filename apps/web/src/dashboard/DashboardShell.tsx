@@ -20,6 +20,7 @@ const NAV: NavItem[] = [
   { href: '/dashboard/orders', label: 'Orders', icon: PATHS.orders },
   { href: '/dashboard/products', label: 'Products', icon: PATHS.products },
   { href: '/dashboard/customers', label: 'Customers', icon: PATHS.customers },
+  { href: '/dashboard/reviews', label: 'Reviews', icon: PATHS.star },
   { href: '/dashboard/discounts', label: 'Discounts', icon: PATHS.discounts },
   { href: '/dashboard/design', label: 'Design', icon: PATHS.design },
   { href: '/dashboard/domains', label: 'Domains', icon: PATHS.domains },
