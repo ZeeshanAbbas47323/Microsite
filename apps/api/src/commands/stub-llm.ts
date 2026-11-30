@@ -23,12 +23,22 @@ export class StubCommandLlm implements CommandLlm {
   async generate(request: GenerateRequest): Promise<LlmResult> {
     return {
       raw:
-        request.name === 'shop_assistant' ? stubAssistant(request.user) : stubBrief(request.user),
+        request.name === 'shop_assistant'
+          ? stubAssistant(request.user)
+          : request.name === 'business_coach'
+            ? stubCoach(request.user)
+            : stubBrief(request.user),
       model: this.model,
       promptTokens: 0,
       completionTokens: 0,
     };
   }
+}
+
+/** Coach note built from the first fact lines, so tests can see the facts reached the model. */
+function stubCoach(user: string) {
+  const week = /Last 7 days: ([^\n]+)/.exec(user)?.[1] ?? 'a quiet week.';
+  return { summary: `Coach note: last 7 days ${week} Keep going!` };
 }
 
 const STYLES: [

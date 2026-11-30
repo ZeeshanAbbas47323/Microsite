@@ -122,6 +122,24 @@ export async function storeRoutes(app: FastifyInstance, deps: AppDeps) {
       return deps.analytics.summary(authOf(request).getorioTenantId, id, days);
     });
 
+    authed.get('/stores/:id/analytics/report', async (request) => {
+      const { id } = storeParams.parse(request.params);
+      const { days } = z
+        .object({
+          days: z.coerce
+            .number()
+            .pipe(z.union(ANALYTICS_RANGES.map((n) => z.literal(n))))
+            .default(30),
+        })
+        .parse(request.query);
+      return deps.analytics.report(authOf(request).getorioTenantId, id, days);
+    });
+
+    authed.get('/stores/:id/coach', async (request) => {
+      const { id } = storeParams.parse(request.params);
+      return deps.coach.weekly(authOf(request).getorioTenantId, id);
+    });
+
     authed.get('/stores/:id/activity', async (request) => {
       const { id } = storeParams.parse(request.params);
       return deps.analytics.activity(authOf(request).getorioTenantId, id);

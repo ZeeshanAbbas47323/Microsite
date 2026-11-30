@@ -164,6 +164,7 @@ const UR: Record<string, string> = {
   Redo: 'دوبارہ کریں',
   'AI assistant': 'AI اسسٹنٹ',
   Reviews: 'ریویوز',
+  Analytics: 'تجزیہ',
   Marketing: 'مارکیٹنگ',
   'All orders': 'تمام آرڈرز',
   'All customers': 'تمام کسٹمرز',

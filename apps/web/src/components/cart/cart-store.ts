@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { trackStep } from '@/lib/track';
 
 /**
  * Cart kept in localStorage (FR-5.1). Prices here are only for display: the server re-prices
@@ -79,6 +80,7 @@ const sameLine = (
 
 export const cart = {
   add(item: Omit<CartItem, 'qty'>, qty: number) {
+    trackStep('cart');
     const items = read();
     const existing = items.find((i) => sameLine(i, item));
     write(

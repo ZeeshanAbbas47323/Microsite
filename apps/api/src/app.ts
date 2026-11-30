@@ -44,6 +44,7 @@ import type { LoyaltyService } from './loyalty/loyalty-service';
 import type { CheckoutService } from './orders/checkout-service';
 import type { OrderTrackingService } from './orders/order-tracking';
 import type { AnalyticsService } from './stores/analytics';
+import type { CoachService } from './stores/coach';
 import type { DomainService } from './stores/domains';
 import type { MagicStoreService } from './stores/magic';
 import type { MerchantOrderService } from './orders/merchant-orders';
@@ -70,6 +71,7 @@ export interface AppDeps {
   reviews: ReviewService;
   live: LiveService;
   assistant: AssistantService;
+  coach: CoachService;
   shield: OrderShieldService;
   abandoned: AbandonedCheckoutService;
   sales: SaleService;

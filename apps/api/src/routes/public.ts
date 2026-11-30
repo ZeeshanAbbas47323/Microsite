@@ -6,6 +6,7 @@ import { PRODUCT_SORTS, toPublicProduct } from '../catalog/catalog-service';
 import { AppError, notFound } from '../lib/errors';
 import { PUBLIC_REVIEW_SORTS } from '../reviews/review-service';
 import { withSale } from '../sales/sale-service';
+import { FUNNEL_EVENTS, trafficSource } from '../stores/analytics';
 import { idempotencyKeySchema } from '../orders/checkout-service';
 import { verifyPreviewToken } from '../public/preview';
 import { loadLivePreview } from '../stores/live-preview';
@@ -376,8 +377,17 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
           ping: z.boolean().default(false),
           sid: z.string().max(64).optional(),
           path: z.string().max(200).optional(),
+          /** A funnel step this session just reached (sent once per session). */
+          event: z.enum(FUNNEL_EVENTS).optional(),
+          /** Where the session came from (with the first page view). */
+          source: z.string().max(20).optional(),
         })
         .parse(request.body ?? {});
+      if (body.event) {
+        if (!/bot|crawl|spider/i.test(request.headers['user-agent'] ?? 'bot'))
+          await deps.analytics.recordEvent(store, body.event);
+        return reply.status(204).send();
+      }
       const human = body.ping
         ? !/bot|crawl|spider/i.test(request.headers['user-agent'] ?? 'bot')
         : await deps.analytics.recordPageView(store, {
@@ -385,6 +395,8 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
             userAgent: request.headers['user-agent'],
           });
       if (human) await deps.live.touch(store.id, body);
+      const source = trafficSource(body.source);
+      if (human && body.newVisit && source) await deps.analytics.recordSourceVisit(store, source);
       return reply.status(204).send();
     },
   );

@@ -9,6 +9,7 @@ import { AppError, conflict } from '../lib/errors';
 import { newId, randomToken } from '../lib/ids';
 import { assessRisk } from './risk';
 import { markRecovered } from './abandoned';
+import { recordSourceOrder, trafficSource } from '../stores/analytics';
 import type { LoyaltyService } from '../loyalty/loyalty-service';
 import { runningSales, saleFor, salePrice } from '../sales/sale-service';
 import { storeSettingsSchema } from '../stores/settings';
@@ -64,6 +65,8 @@ export const checkoutBodySchema = z.strictObject({
   captchaToken: z.string().max(2048).optional(),
   /** The saved checkout (abandoned cart recovery) this order completes. */
   checkoutToken: z.string().max(48).optional(),
+  /** Traffic source of the shopper's session (analytics). */
+  source: z.string().max(20).optional(),
 });
 export type CheckoutBody = z.input<typeof checkoutBodySchema>;
 
@@ -230,6 +233,7 @@ export class CheckoutService {
             idempotencyKey,
             requestHash,
             status: hold ? 'on_hold' : 'pending_sync',
+            source: trafficSource(body.source),
             riskScore: risk.score,
             riskLevel: risk.level,
             riskReasons: risk.reasons,
@@ -279,6 +283,12 @@ export class CheckoutService {
       throw error;
     }
 
+    // Analytics: orders and revenue per traffic source.
+    const source = trafficSource(body.source);
+    if (source)
+      await recordSourceOrder(this.db, store, source, fromMinorUnits(totalMinor)).catch(
+        () => undefined,
+      );
     // Abandoned cart recovery: this order wins back the shopper's saved checkout.
     await markRecovered(this.db, store.id, {
       token: body.checkoutToken,

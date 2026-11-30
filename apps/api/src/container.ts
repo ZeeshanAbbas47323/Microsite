@@ -21,6 +21,7 @@ import { TurnstileVerifier } from './orders/captcha';
 import { CheckoutService } from './orders/checkout-service';
 import { OrderTrackingService } from './orders/order-tracking';
 import { AnalyticsService } from './stores/analytics';
+import { CoachService } from './stores/coach';
 import { MagicStoreService } from './stores/magic';
 import { MerchantOrderService } from './orders/merchant-orders';
 import { BullOrderSyncQueue, OrderSyncService, type Alert } from './orders/order-sync';
@@ -125,6 +126,7 @@ export function createContainer(
   const loyalty = new LoyaltyService(db, stores);
   const reviews = new ReviewService(db, stores, catalog, accounts, revalidator);
   const live = new LiveService(db, stores, catalog, redis);
+  const analytics = new AnalyticsService(db, stores);
   const deps: AppDeps = {
     accounts,
     customers: new CustomerService(db, stores),
@@ -159,7 +161,8 @@ export function createContainer(
       env.GETORIO_ORDER_URL_TEMPLATE,
     ),
     tracking: new OrderTrackingService(db, getorio, cache),
-    analytics: new AnalyticsService(db, stores),
+    analytics,
+    coach: new CoachService(db, stores, analytics, catalog, commandLlm, cache),
     domains: new DomainService(db, stores, createDnsLookup(), revalidator, {
       rootDomain: env.ROOT_DOMAIN,
       targetIps: env.CUSTOM_DOMAIN_IPS,

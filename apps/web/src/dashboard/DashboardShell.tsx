@@ -44,6 +44,7 @@ const NAV: NavGroup[] = [
       { href: '/dashboard/loyalty', label: 'Loyalty' },
     ],
   },
+  { href: '/dashboard/analytics', label: 'Analytics', icon: PATHS.trendUp },
   {
     href: '/dashboard/discounts',
     label: 'Marketing',

@@ -34,6 +34,7 @@ import { Metrics } from '../src/lib/observability';
 import { CheckoutService } from '../src/orders/checkout-service';
 import { OrderTrackingService } from '../src/orders/order-tracking';
 import { AnalyticsService } from '../src/stores/analytics';
+import { CoachService } from '../src/stores/coach';
 import { MagicStoreService } from '../src/stores/magic';
 import { MerchantOrderService } from '../src/orders/merchant-orders';
 import { InlineOrderSyncQueue, OrderSyncService } from '../src/orders/order-sync';
@@ -68,6 +69,7 @@ const TABLES = [
   'assets',
   'site_versions',
   'store_daily_stats',
+  'store_source_stats',
   'domains',
   'stores',
   'merchants',
@@ -148,6 +150,8 @@ export async function createTestApp(
   const storage = new MemoryStorage();
   const assets = new AssetService(d, storage, stores, options.storageQuota);
   const commandLlm = options.commandLlm === undefined ? new StubCommandLlm() : options.commandLlm;
+  const clock = () => new Date(options.now?.() ?? Date.now());
+  const analytics = new AnalyticsService(d, stores, clock);
   const commands = new CommandService(d, stores, commandLlm, {
     dailyLimit: options.commandLimit ?? 30,
   });
@@ -170,7 +174,8 @@ export async function createTestApp(
       'https://app.getorio.test/orders/{id}',
     ),
     tracking: new OrderTrackingService(d, getorio, cache),
-    analytics: new AnalyticsService(d, stores, () => new Date(options.now?.() ?? Date.now())),
+    analytics,
+    coach: new CoachService(d, stores, analytics, catalog, commandLlm, cache, clock),
     domains: new DomainService(d, stores, dns, revalidator, {
       rootDomain: ROOT_DOMAIN,
       targetIps: [TARGET_IP],

@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui';
 import { formatMoney } from '@/lib/money';
 import { api } from '../api';
 import { LiveGlobe } from '../live/LiveGlobe';
+import { CoachCard } from './CoachCard';
 import { StatusBadge } from '../DashboardShell';
 import { useT } from '../i18n';
 import { formatDate, SyncBadge, type OrderRow } from '../Overview';
@@ -670,6 +671,8 @@ export function OverviewPage() {
         </div>
       </section>
       {error ? <Notice tone="error">{error}</Notice> : null}
+
+      <CoachCard storeId={store.id} />
 
       {/* KPIs */}
       <div className="flex flex-wrap items-center justify-between gap-3">

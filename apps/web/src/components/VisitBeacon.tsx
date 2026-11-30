@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
+import { sessionSource, trackStep } from '@/lib/track';
 
 const SESSION_KEY = 'ms_visit';
 const SID_KEY = 'ms_sid';
@@ -53,7 +54,11 @@ export function VisitBeacon() {
       // storage blocked: count page views only
     }
     const sid = sessionId();
-    send({ newVisit, ...(sid ? { sid, path: pathname } : {}) });
+    const source = newVisit ? sessionSource() : null;
+    send({ newVisit, ...(source ? { source } : {}), ...(sid ? { sid, path: pathname } : {}) });
+    // Funnel steps reached by visiting a page.
+    if (/^\/products\/[^/]+$/.test(pathname)) trackStep('product');
+    if (pathname === '/checkout') trackStep('checkout');
     if (!sid) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') send({ ping: true, sid, path: pathname });
