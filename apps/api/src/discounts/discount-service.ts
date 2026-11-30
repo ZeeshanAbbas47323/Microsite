@@ -64,7 +64,10 @@ export type DiscountRejection =
   | 'used_up'
   | 'min_subtotal'
   | 'customer_limit'
-  | 'nothing_to_discount';
+  | 'nothing_to_discount'
+  | 'first_order_only'
+  | 'not_yours'
+  | 'own_referral';
 
 const REJECTION_MESSAGES: Record<DiscountRejection, string> = {
   not_found: 'This discount code is not valid',
@@ -75,6 +78,9 @@ const REJECTION_MESSAGES: Record<DiscountRejection, string> = {
   min_subtotal: 'Your order does not meet the minimum for this code',
   customer_limit: 'You have already used this discount code',
   nothing_to_discount: 'This code does not lower the price of this order',
+  first_order_only: 'This code is for a first order only',
+  not_yours: 'This code belongs to another customer',
+  own_referral: 'You cannot use your own referral code',
 };
 
 export class DiscountRejected extends AppError {
@@ -112,6 +118,34 @@ export async function evaluateDiscount(
   });
   if (!discount) throw new DiscountRejected('not_found');
   if (!discount.active) throw new DiscountRejected('inactive');
+  if (discount.kind !== 'manual') {
+    // Reward and referral codes only work while the store runs its loyalty programme.
+    const store = await db.store.findUnique({ where: { id: storeId }, select: { settings: true } });
+    const loyalty = (store?.settings as { loyalty?: { enabled?: boolean } } | null)?.loyalty;
+    if (!loyalty?.enabled) throw new DiscountRejected('not_found');
+  }
+  if (cart.phone) {
+    if (discount.firstOrderOnly) {
+      const before = await db.order.count({
+        where: { storeId, customerPhone: cart.phone, status: { not: 'cancelled' } },
+      });
+      if (before > 0) throw new DiscountRejected('first_order_only');
+    }
+    if (discount.ownerCustomerId) {
+      const owner = await db.customer.findUnique({
+        where: { id: discount.ownerCustomerId },
+        select: { phone: true },
+      });
+      if (owner?.phone !== cart.phone) throw new DiscountRejected('not_yours');
+    }
+    if (discount.referrerCustomerId) {
+      const referrer = await db.customer.findUnique({
+        where: { id: discount.referrerCustomerId },
+        select: { phone: true },
+      });
+      if (referrer?.phone === cart.phone) throw new DiscountRejected('own_referral');
+    }
+  }
   if (discount.startsAt > now) throw new DiscountRejected('not_started');
   if (discount.endsAt && discount.endsAt <= now) throw new DiscountRejected('expired');
   if (discount.usageLimit !== null && discount.usedCount >= discount.usageLimit)
@@ -171,8 +205,9 @@ export class DiscountService {
 
   async list(tenantId: string, storeId: string) {
     await this.stores.get(tenantId, storeId);
+    // Customers' reward and referral codes live on the Loyalty page, not here.
     const rows = await this.db.discount.findMany({
-      where: { storeId, getorioTenantId: tenantId },
+      where: { storeId, getorioTenantId: tenantId, kind: 'manual' },
       orderBy: { createdAt: 'desc' },
       take: MAX_DISCOUNTS,
     });

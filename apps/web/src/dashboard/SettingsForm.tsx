@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Button, Card, Field, Input, Notice, Textarea, Toggle } from '@/components/ui';
 import { ImageUpload } from '@/components/ui/ImageUpload';
 import { api, ApiError, type Store, type StoreSettings } from './api';
+import { ShieldSettings } from './ShieldSettings';
 import { useT } from './i18n';
 import { useDashboard } from './session';
 import { useStoreActions } from './useStoreActions';
@@ -103,6 +104,7 @@ export function SettingsForm({ rootDomain }: { rootDomain: string }) {
             ['address', t('Store address')],
             ['delivery', t('Delivery charges')],
             ['storefront', t('Storefront options')],
+            ['shield', 'Fake order protection'],
             ['business', t('Business details')],
             ...(session.merchant.role === 'owner'
               ? ([['danger', t('Delete store')]] as [string, string][])
@@ -231,6 +233,8 @@ export function SettingsForm({ rootDomain }: { rootDomain: string }) {
               {note('options')}
             </div>
           </Card>
+
+          <ShieldSettings store={store} onSaved={setStore} />
 
           <Card id="business" title={t('Business details')}>
             {!business ? (

@@ -120,6 +120,8 @@ export const RESERVED_PAGE_SLUGS = [
   'order',
   'orders',
   'track',
+  'confirm',
+  'recover',
   'search',
   'api',
   'sitemap.xml',

@@ -13,6 +13,7 @@ import {
   type Customer,
   type CustomerAddress,
 } from './customer-store';
+import { Rewards } from './Rewards';
 
 interface AccountOrder {
   orderRef: string;
@@ -103,11 +104,14 @@ export function AccountApp({
   currency,
   homeHref,
   trackHref,
+  loyalty = false,
 }: {
   storeName: string;
   currency: string;
   homeHref: string;
   trackHref: string;
+  /** The store runs a rewards programme (shows the Rewards tab). */
+  loyalty?: boolean;
 }) {
   const { status, customer } = useCustomer();
   if (status === 'loading') {
@@ -119,7 +123,14 @@ export function AccountApp({
   }
   if (!customer) return <AuthPanel storeName={storeName} />;
   return (
-    <Dashboard customer={customer} currency={currency} homeHref={homeHref} trackHref={trackHref} />
+    <Dashboard
+      customer={customer}
+      currency={currency}
+      homeHref={homeHref}
+      trackHref={trackHref}
+      storeName={storeName}
+      loyalty={loyalty}
+    />
   );
 }
 
@@ -356,9 +367,10 @@ function AuthPanel({ storeName }: { storeName: string }) {
 
 // -- Signed in --------------------------------------------------------------------------------
 
-type Tab = 'orders' | 'addresses' | 'profile' | 'password';
+type Tab = 'orders' | 'rewards' | 'addresses' | 'profile' | 'password';
 const TABS: [Tab, string][] = [
   ['orders', 'My orders'],
+  ['rewards', 'Rewards'],
   ['addresses', 'Addresses'],
   ['profile', 'Profile'],
   ['password', 'Password'],
@@ -369,11 +381,15 @@ function Dashboard({
   currency,
   homeHref,
   trackHref,
+  storeName,
+  loyalty,
 }: {
   customer: Customer;
   currency: string;
   homeHref: string;
   trackHref: string;
+  storeName: string;
+  loyalty: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('orders');
   const since = new Intl.DateTimeFormat('en-PK', { month: 'long', year: 'numeric' }).format(
@@ -418,7 +434,7 @@ function Dashboard({
       <div className="grid gap-6 md:grid-cols-[200px_1fr]">
         <nav aria-label="Account sections" className="min-w-0">
           <ul className="flex gap-1 overflow-x-auto md:flex-col">
-            {TABS.map(([key, text]) => (
+            {TABS.filter(([key]) => key !== 'rewards' || loyalty).map(([key, text]) => (
               <li key={key}>
                 <button
                   type="button"
@@ -436,6 +452,7 @@ function Dashboard({
           {tab === 'orders' ? (
             <Orders currency={currency} homeHref={homeHref} trackHref={trackHref} />
           ) : null}
+          {tab === 'rewards' ? <Rewards storeName={storeName} currency={currency} /> : null}
           {tab === 'addresses' ? <Addresses customer={customer} /> : null}
           {tab === 'profile' ? <Profile customer={customer} /> : null}
           {tab === 'password' ? <Password /> : null}

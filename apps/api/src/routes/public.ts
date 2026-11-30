@@ -5,6 +5,7 @@ import type { AppDeps } from '../app';
 import { PRODUCT_SORTS, toPublicProduct } from '../catalog/catalog-service';
 import { AppError, notFound } from '../lib/errors';
 import { PUBLIC_REVIEW_SORTS } from '../reviews/review-service';
+import { withSale } from '../sales/sale-service';
 import { idempotencyKeySchema } from '../orders/checkout-service';
 import { verifyPreviewToken } from '../public/preview';
 import { loadLivePreview } from '../stores/live-preview';
@@ -97,10 +98,17 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
             rtl: settings.rtl,
             reviews: { enabled: settings.reviews.enabled, buyersOnly: settings.reviews.buyersOnly },
             assistant: deps.assistant.available && settings.assistant.enabled,
+            loyalty: {
+              enabled: settings.loyalty.enabled,
+              pointsPerHundred: settings.loyalty.pointsPerHundred,
+              referralReward: settings.loyalty.referralReward,
+            },
           },
         },
         config,
         preview: isPreview,
+        /** Running flash sale for the countdown bar, or null. */
+        sale: await deps.sales.banner(store.id),
       };
     },
   );
@@ -130,13 +138,19 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
         sort: q.sort,
       });
       reply.header('cache-control', 'public, max-age=30');
-      const ratings = await deps.reviews.ratings(
-        store,
-        res.items.map((p) => p.id),
-      );
+      const [ratings, sales] = await Promise.all([
+        deps.reviews.ratings(
+          store,
+          res.items.map((p) => p.id),
+        ),
+        deps.sales.running(store.id),
+      ]);
       return {
         ...res,
-        items: res.items.map((p) => ({ ...toPublicProduct(p), rating: ratings.get(p.id) ?? null })),
+        items: res.items.map((p) => ({
+          ...withSale(toPublicProduct(p), sales),
+          rating: ratings.get(p.id) ?? null,
+        })),
       };
     },
   );
@@ -149,8 +163,16 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
       const { id } = z.object({ id: z.string().min(1).max(64) }).parse(request.params);
       const product = await deps.catalog.find(store.getorioTenantId, id);
       if (!product) throw notFound('Product');
-      const ratings = await deps.reviews.ratings(store, [product.id]);
-      return { product: { ...toPublicProduct(product), rating: ratings.get(product.id) ?? null } };
+      const [ratings, sales] = await Promise.all([
+        deps.reviews.ratings(store, [product.id]),
+        deps.sales.running(store.id),
+      ]);
+      return {
+        product: {
+          ...withSale(toPublicProduct(product), sales),
+          rating: ratings.get(product.id) ?? null,
+        },
+      };
     },
   );
 
@@ -161,7 +183,41 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
     async (request, reply) => {
       const { store } = await viewable(request, { allowPreview: false });
       reply.header('cache-control', 'no-store');
-      return deps.assistant.chat(store, request.body);
+      const [answer, sales] = await Promise.all([
+        deps.assistant.chat(store, request.body),
+        deps.sales.running(store.id),
+      ]);
+      return { ...answer, products: answer.products.map((p) => withSale(p, sales)) };
+    },
+  );
+
+  // ---- Upsell: frequently bought together (product page and cart) ----
+  app.get(
+    '/public/recommendations',
+    { config: { rateLimit: { max: 300, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store } = await viewable(request, { allowPreview: true });
+      const q = z
+        .object({
+          ids: z
+            .string()
+            .max(1400)
+            .transform((v) =>
+              v
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .slice(0, 20),
+            ),
+          limit: z.coerce.number().int().min(1).max(8).default(4),
+        })
+        .parse(request.query);
+      const [items, sales] = await Promise.all([
+        deps.recommendations.together(store, q.ids, q.limit),
+        deps.sales.running(store.id),
+      ]);
+      reply.header('cache-control', 'public, max-age=60');
+      return { items: items.map((p) => withSale(p, sales)) };
     },
   );
 
@@ -275,6 +331,17 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
     return deps.accounts.orders(customer, page);
   });
 
+  app.get('/public/account/loyalty', accountLimit, async (request, reply) => {
+    const { store, customer } = await signedIn(request);
+    reply.header('cache-control', 'no-store');
+    return deps.loyalty.account(store, customer);
+  });
+
+  app.post('/public/account/loyalty/redeem', authLimit, async (request, reply) => {
+    const { store, customer } = await signedIn(request);
+    return reply.status(201).send(await deps.loyalty.redeem(store, customer, request.body));
+  });
+
   app.post('/public/account/addresses', accountLimit, async (request, reply) => {
     const { customer } = await signedIn(request);
     return reply
@@ -329,6 +396,42 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
     const host = normalizeHost(domain);
     const ok = host ? await deps.domains.allowsCertificate(host) : false;
     return reply.status(ok ? 200 : 404).send();
+  });
+
+  // Abandoned cart recovery: the checkout page saves the cart once a phone is typed.
+  app.post(
+    '/public/checkouts',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store } = await viewable(request, { allowPreview: false });
+      reply.header('cache-control', 'no-store');
+      return deps.abandoned.save(store, request.body);
+    },
+  );
+  app.get(
+    '/public/checkouts/:token',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store } = await viewable(request, { allowPreview: false });
+      const { token } = z.object({ token: z.string().max(64) }).parse(request.params);
+      reply.header('cache-control', 'no-store');
+      return deps.abandoned.restore(store, token);
+    },
+  );
+
+  // Fake order shield: the link the merchant sends on WhatsApp.
+  const confirmLimit = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+  app.get('/public/confirm/:token', confirmLimit, async (request, reply) => {
+    const { store } = await viewable(request, { allowPreview: false });
+    const { token } = z.object({ token: z.string().max(64) }).parse(request.params);
+    reply.header('cache-control', 'no-store');
+    return deps.shield.view(store, token);
+  });
+  app.post('/public/confirm/:token', confirmLimit, async (request, reply) => {
+    const { store } = await viewable(request, { allowPreview: false });
+    const { token } = z.object({ token: z.string().max(64) }).parse(request.params);
+    reply.header('cache-control', 'no-store');
+    return deps.shield.respond(store, token, request.body);
   });
 
   // FR-5.10: POST so the phone number never ends up in URLs or access logs.

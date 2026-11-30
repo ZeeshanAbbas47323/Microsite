@@ -42,7 +42,10 @@ export async function merchantCommerceRoutes(app: FastifyInstance, deps: AppDeps
       .object({
         page: z.coerce.number().int().min(1).default(1),
         pageSize: z.coerce.number().int().min(1).max(100).default(25),
-        status: z.enum(['pending_sync', 'synced', 'sync_failed', 'cancelled']).optional(),
+        status: z
+          .enum(['pending_sync', 'synced', 'sync_failed', 'cancelled', 'on_hold'])
+          .optional(),
+        risk: z.enum(['high', 'medium', 'low']).optional(),
         search: z.string().max(100).optional(),
         sort: z.enum(ORDER_SORTS).optional(),
         dir: z.enum(['asc', 'desc']).optional(),
@@ -56,6 +59,74 @@ export async function merchantCommerceRoutes(app: FastifyInstance, deps: AppDeps
   app.get('/stores/:id/orders/:oid', async (request) => {
     const { id, oid } = z.object({ id: z.uuid(), oid: z.uuid() }).parse(request.params);
     return { order: await deps.merchantOrders.get(authOf(request).getorioTenantId, id, oid) };
+  });
+
+  // Fake order shield
+  app.post('/stores/:id/orders/:oid/confirm-link', async (request) => {
+    const { id, oid } = z.object({ id: z.uuid(), oid: z.uuid() }).parse(request.params);
+    return deps.shield.confirmLink(authOf(request).getorioTenantId, id, oid);
+  });
+
+  app.post('/stores/:id/orders/:oid/decision', async (request) => {
+    const { id, oid } = z.object({ id: z.uuid(), oid: z.uuid() }).parse(request.params);
+    await deps.shield.decide(authOf(request), id, oid, request.body);
+    return { order: await deps.merchantOrders.get(authOf(request).getorioTenantId, id, oid) };
+  });
+
+  // Loyalty programme
+  app.get('/stores/:id/loyalty', async (request) => {
+    const { id } = storeParams.parse(request.params);
+    return deps.loyalty.overview(authOf(request).getorioTenantId, id);
+  });
+
+  // Flash sales
+  app.get('/stores/:id/sales', async (request) => {
+    const { id } = storeParams.parse(request.params);
+    return deps.sales.list(authOf(request).getorioTenantId, id);
+  });
+  app.post('/stores/:id/sales', async (request, reply) => {
+    const { id } = storeParams.parse(request.params);
+    return reply
+      .status(201)
+      .send({ sale: await deps.sales.create(authOf(request), id, request.body) });
+  });
+  app.patch('/stores/:id/sales/:sid', async (request) => {
+    const { id, sid } = z.object({ id: z.uuid(), sid: z.uuid() }).parse(request.params);
+    return { sale: await deps.sales.update(authOf(request), id, sid, request.body) };
+  });
+  app.delete('/stores/:id/sales/:sid', async (request, reply) => {
+    const { id, sid } = z.object({ id: z.uuid(), sid: z.uuid() }).parse(request.params);
+    await deps.sales.remove(authOf(request), id, sid);
+    return reply.status(204).send();
+  });
+
+  // Abandoned cart recovery
+  app.get('/stores/:id/abandoned-checkouts', async (request) => {
+    const { id } = storeParams.parse(request.params);
+    return deps.abandoned.list(authOf(request).getorioTenantId, id, request.query);
+  });
+
+  app.post('/stores/:id/abandoned-checkouts/:cid/reminder', async (request) => {
+    const { id, cid } = z.object({ id: z.uuid(), cid: z.uuid() }).parse(request.params);
+    return deps.abandoned.remind(authOf(request), id, cid, request.body);
+  });
+
+  app.get('/stores/:id/blocked-phones', async (request) => {
+    const { id } = storeParams.parse(request.params);
+    return deps.shield.blocked(authOf(request).getorioTenantId, id);
+  });
+
+  app.post('/stores/:id/blocked-phones', async (request, reply) => {
+    const { id } = storeParams.parse(request.params);
+    return reply
+      .status(201)
+      .send({ blocked: await deps.shield.block(authOf(request), id, request.body) });
+  });
+
+  app.delete('/stores/:id/blocked-phones/:bid', async (request, reply) => {
+    const { id, bid } = z.object({ id: z.uuid(), bid: z.uuid() }).parse(request.params);
+    await deps.shield.unblock(authOf(request), id, bid);
+    return reply.status(204).send();
   });
 
   app.post('/stores/:id/orders/:oid/retry-sync', async (request) => {

@@ -4,9 +4,11 @@ import Link from 'next/link';
 import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { formatMoney, toMinor } from '@/lib/money';
 import { localPhone, useCustomer } from '../account/customer-store';
 import { CartLines, Summary, type AppliedDiscount, type ShippingRules } from './CartView';
 import { cart, useCart } from './cart-store';
+import { CHECKOUT_TOKEN_STORAGE, PENDING_CODE_STORAGE } from './RecoverCart';
 
 const KEY_STORAGE = 'ms_checkout_key';
 export const LAST_ORDER_STORAGE = 'ms_last_order';
@@ -21,6 +23,22 @@ function idempotencyKey(): string {
     return key;
   } catch {
     return crypto.randomUUID().replace(/-/g, '') + Date.now().toString(36);
+  }
+}
+
+export const REF_STORAGE = 'ms_ref';
+
+/** Points a member would earn on these items (before any discount). */
+function earnable(items: { price: string; qty: number }[], perHundred: number) {
+  const rupees = items.reduce((n, i) => n + toMinor(i.price) * i.qty, 0) / 100;
+  return Math.floor(rupees / 100) * perHundred;
+}
+
+function savedToken(): string | null {
+  try {
+    return localStorage.getItem(CHECKOUT_TOKEN_STORAGE);
+  } catch {
+    return null;
   }
 }
 
@@ -44,6 +62,7 @@ export function CheckoutForm({
   cartHref,
   accountHref,
   turnstileSiteKey = '',
+  loyalty,
 }: {
   rules: ShippingRules;
   currency: string;
@@ -54,6 +73,8 @@ export function CheckoutForm({
   accountHref: string;
   /** When set, a Cloudflare Turnstile check is shown and required (FR-5.9). */
   turnstileSiteKey?: string;
+  /** The store's rewards programme, if any. */
+  loyalty?: { enabled: boolean; pointsPerHundred: number; referralReward: number };
 }) {
   const items = useCart();
   const router = useRouter();
@@ -143,6 +164,97 @@ export function CheckoutForm({
     }
   }
 
+  // Abandoned cart recovery: once a valid phone is typed, the cart is saved so the store can
+  // send a reminder. Best effort; checkout never waits for it.
+  const validPhone = /^(\+92|0)?3\d{9}$/.test(phone.replace(/[\s-]/g, ''));
+  useEffect(() => {
+    if (!validPhone || !items.length) return;
+    const id = setTimeout(() => {
+      let token: string | null = null;
+      try {
+        token = localStorage.getItem(CHECKOUT_TOKEN_STORAGE);
+      } catch {
+        // storage blocked
+      }
+      void fetch('/api/storefront/checkouts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...(token ? { token } : {}),
+          name,
+          phone,
+          city,
+          items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, qty: i.qty })),
+        }),
+      })
+        .then((res) => (res.ok ? (res.json() as Promise<{ token: string }>) : null))
+        .then((data) => {
+          if (data?.token) localStorage.setItem(CHECKOUT_TOKEN_STORAGE, data.token);
+        })
+        .catch(() => undefined);
+    }, 1200);
+    return () => clearTimeout(id);
+  }, [validPhone, phone, name, city, cartKey]);
+
+  // A code from a reminder link is applied as soon as the cart is here.
+  const pendingDone = useRef(false);
+  useEffect(() => {
+    if (pendingDone.current || !items.length) return;
+    pendingDone.current = true;
+    try {
+      const code = sessionStorage.getItem(PENDING_CODE_STORAGE);
+      if (code) {
+        sessionStorage.removeItem(PENDING_CODE_STORAGE);
+        setCodeInput(code);
+        void applyCode(code);
+      }
+    } catch {
+      // storage blocked
+    }
+  }, [cartKey]);
+
+  // Referral link (?ref=CODE): applied quietly once a phone is known; a code that does not
+  // apply (not a first order, own code…) is simply dropped.
+  const refTried = useRef(false);
+  useEffect(() => {
+    if (refTried.current || !validPhone || discount || !items.length || !loyalty?.enabled) return;
+    let ref: string | null = null;
+    try {
+      ref = localStorage.getItem(REF_STORAGE);
+    } catch {
+      return;
+    }
+    if (!ref) return;
+    refTried.current = true;
+    void fetch('/api/storefront/discount', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, qty: i.qty })),
+        city,
+        phone,
+        discountCode: ref,
+      }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ discount?: AppliedDiscount }>) : null))
+      .then((d) => {
+        if (d?.discount) setDiscount(d.discount);
+      })
+      .catch(() => undefined);
+  }, [validPhone, discount, cartKey, loyalty?.enabled]);
+
+  // Signed-in members: their reward codes, one tap to apply.
+  const [rewards, setRewards] = useState<{ code: string; value: string }[]>([]);
+  useEffect(() => {
+    if (status !== 'signed-in' || !loyalty?.enabled) return;
+    fetch('/api/storefront/account/loyalty', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { enabled?: boolean; rewards?: { code: string; value: string }[] } | null) =>
+        setRewards(d?.enabled ? (d.rewards ?? []) : []),
+      )
+      .catch(() => undefined);
+  }, [status, loyalty?.enabled]);
+
   const discountCode = discount?.code;
   useEffect(() => {
     if (!discountCode) return;
@@ -178,6 +290,7 @@ export function CheckoutForm({
       paymentMethod: 'cod',
       website: text('website'),
       ...(turnstileSiteKey ? { captchaToken: text('cf-turnstile-response') } : {}),
+      ...(savedToken() ? { checkoutToken: savedToken() } : {}),
     };
     try {
       const res = await fetch('/api/storefront/checkout', {
@@ -193,6 +306,7 @@ export function CheckoutForm({
         try {
           sessionStorage.setItem(LAST_ORDER_STORAGE, JSON.stringify(data.order));
           sessionStorage.removeItem(KEY_STORAGE);
+          localStorage.removeItem(CHECKOUT_TOKEN_STORAGE);
         } catch {
           // ignore
         }
@@ -269,7 +383,7 @@ export function CheckoutForm({
             Have an account?{' '}
             <Link
               href={`${accountHref}${accountHref.includes('?') ? '&' : '?'}next=${encodeURIComponent('/checkout')}`}
-              className="font-semibold text-[var(--ms-primary)] underline"
+              className="font-semibold text-[var(--ms-text)] underline underline-offset-2"
             >
               Sign in
             </Link>{' '}
@@ -505,6 +619,28 @@ export function CheckoutForm({
           {codeError ? (
             <p id="discount-error" className="mt-1 text-sm text-red-700">
               {codeError}
+            </p>
+          ) : null}
+          {!discount && rewards.length ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {rewards.map((r) => (
+                <button
+                  key={r.code}
+                  type="button"
+                  onClick={() => void applyCode(r.code)}
+                  className="rounded-full border border-dashed border-[var(--ms-primary)] px-3 py-1 text-xs font-semibold"
+                >
+                  🎁 Use your {formatMoney(r.value, currency)} reward
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {loyalty?.enabled &&
+          status === 'signed-out' &&
+          earnable(items, loyalty.pointsPerHundred) > 0 ? (
+            <p className="mt-2 text-xs text-[var(--ms-muted)]">
+              🎁 Create an account to earn {earnable(items, loyalty.pointsPerHundred)} points on
+              this order.
             </p>
           ) : null}
         </div>

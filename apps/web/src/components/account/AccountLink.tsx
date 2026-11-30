@@ -12,7 +12,8 @@ export function AccountLink({ href }: { href: string }) {
     <Link
       href={href}
       className="relative inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[var(--ms-radius)] px-2 hover:bg-black/5"
-      aria-label={signedIn ? `My account (${customer.name})` : 'Sign in or create an account'}
+      // Starts with the name shown next to the icon, so voice users can say what they see.
+      aria-label={signedIn ? `${first}: my account` : 'Sign in or create an account'}
     >
       <svg
         width="22"

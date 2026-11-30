@@ -316,6 +316,8 @@ describe('settings (FR-6.6)', () => {
       rtl: false,
       reviews: { enabled: true, autoPublish: false, buyersOnly: false },
       assistant: { enabled: true },
+      risk: { holdHighRisk: true },
+      loyalty: { enabled: false, pointsPerHundred: 2, minRedeem: 100, referralReward: 200 },
     });
   });
 

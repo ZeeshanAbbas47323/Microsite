@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { baseShippingFee, type ShippingRules } from '@microstore/site-schema';
 import { formatMoney, fromMinor, toMinor } from '@/lib/money';
 import { cart, MAX_QTY, useCart, type CartItem } from './cart-store';
+import { CartSuggestions, FreeDeliveryBar } from '../upsell/Upsell';
 
 export type { ShippingRules };
 
@@ -116,49 +117,52 @@ export function Summary({
     Math.max(0, toMinor(t.subtotal) - off) + (byCity ? 0 : Math.round(shipping * 100)),
   );
   return (
-    <dl className="space-y-2 text-sm">
-      <div className="flex justify-between">
-        <dt>Subtotal</dt>
-        <dd>{formatMoney(t.subtotal, currency)}</dd>
-      </div>
-      {discount && off > 0 ? (
-        <div className="flex justify-between text-green-700">
-          <dt>
-            Discount <span className="font-mono text-xs font-semibold">({discount.code})</span>
-          </dt>
-          <dd>−{formatMoney(discount.amount, currency)}</dd>
+    <>
+      <dl className="space-y-2 text-sm">
+        <div className="flex justify-between">
+          <dt>Subtotal</dt>
+          <dd>{formatMoney(t.subtotal, currency)}</dd>
         </div>
-      ) : null}
-      <div className="flex justify-between">
-        <dt>Shipping</dt>
-        <dd>
-          {shipping === 0 ? (
-            discount?.freeShipping && Number(t.shipping) > 0 ? (
-              <span className="text-green-700">
-                <s className="me-1 text-[var(--ms-muted)]">{formatMoney(t.shipping, currency)}</s>
-                Free
-              </span>
+        {discount && off > 0 ? (
+          <div className="flex justify-between text-green-700">
+            <dt>
+              Discount <span className="font-mono text-xs font-semibold">({discount.code})</span>
+            </dt>
+            <dd>−{formatMoney(discount.amount, currency)}</dd>
+          </div>
+        ) : null}
+        <div className="flex justify-between">
+          <dt>Shipping</dt>
+          <dd>
+            {shipping === 0 ? (
+              discount?.freeShipping && Number(t.shipping) > 0 ? (
+                <span className="text-green-700">
+                  <s className="me-1 text-[var(--ms-muted)]">{formatMoney(t.shipping, currency)}</s>
+                  Free
+                </span>
+              ) : (
+                'Free'
+              )
+            ) : byCity ? (
+              'Depends on city'
             ) : (
-              'Free'
-            )
-          ) : byCity ? (
-            'Depends on city'
-          ) : (
-            formatMoney(t.shipping, currency)
-          )}
-        </dd>
-      </div>
-      <div className="flex justify-between border-t border-[var(--ms-border)] pt-2 text-base font-bold">
-        <dt>Total</dt>
-        <dd>
-          {formatMoney(byCity ? subtotalAfter : total, currency)}
-          {byCity ? ' + delivery' : ''}
-        </dd>
-      </div>
-      <p className="pt-1 text-xs text-[var(--ms-muted)]">
+              formatMoney(t.shipping, currency)
+            )}
+          </dd>
+        </div>
+        <div className="flex justify-between border-t border-[var(--ms-border)] pt-2 text-base font-bold">
+          <dt>Total</dt>
+          <dd>
+            {formatMoney(byCity ? subtotalAfter : total, currency)}
+            {byCity ? ' + delivery' : ''}
+          </dd>
+        </div>
+      </dl>
+      {/* A note, not a term and its value, so it sits after the list. */}
+      <p className="pt-3 text-xs text-[var(--ms-muted)]">
         Prices are confirmed when you place the order. Pay cash on delivery.
       </p>
-    </dl>
+    </>
   );
 }
 
@@ -167,11 +171,14 @@ export function CartView({
   currency,
   checkoutHref,
   productsHref,
+  productHref = '/products/{id}',
 }: {
   rules: ShippingRules;
   currency: string;
   checkoutHref: string;
   productsHref: string;
+  /** e.g. "/products/{id}" (with preview params if any). */
+  productHref?: string;
 }) {
   const items = useCart();
   if (!items.length) {
@@ -189,8 +196,16 @@ export function CartView({
   }
   return (
     <div className="grid gap-10 py-8 md:grid-cols-[1fr_320px]">
-      <CartLines items={items} editable />
+      <div className="min-w-0 space-y-8">
+        <CartLines items={items} editable />
+        <CartSuggestions productHref={productHref} />
+      </div>
       <aside className="h-fit space-y-5 rounded-[var(--ms-radius)] border border-[var(--ms-border)] p-5">
+        <FreeDeliveryBar
+          subtotal={totals(items, rules).subtotal}
+          threshold={rules.freeShippingThreshold}
+          currency={currency}
+        />
         <Summary items={items} rules={rules} currency={currency} />
         <Link
           href={checkoutHref}

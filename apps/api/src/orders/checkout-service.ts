@@ -6,7 +6,11 @@ import type { CatalogService } from '../catalog/catalog-service';
 import type { Db } from '../db';
 import { Prisma, type Store } from '../generated/prisma/client';
 import { AppError, conflict } from '../lib/errors';
-import { newId } from '../lib/ids';
+import { newId, randomToken } from '../lib/ids';
+import { assessRisk } from './risk';
+import { markRecovered } from './abandoned';
+import type { LoyaltyService } from '../loyalty/loyalty-service';
+import { runningSales, saleFor, salePrice } from '../sales/sale-service';
 import { storeSettingsSchema } from '../stores/settings';
 import { recordCustomerOrder, type CustomerAccountService } from '../customers/customer-accounts';
 import {
@@ -58,6 +62,8 @@ export const checkoutBodySchema = z.strictObject({
   website: z.string().max(200).optional(),
   /** Cloudflare Turnstile token, required only when CAPTCHA is enabled. */
   captchaToken: z.string().max(2048).optional(),
+  /** The saved checkout (abandoned cart recovery) this order completes. */
+  checkoutToken: z.string().max(48).optional(),
 });
 export type CheckoutBody = z.input<typeof checkoutBodySchema>;
 
@@ -129,6 +135,7 @@ export class CheckoutService {
       notifications?: NotificationQueue;
       captcha?: CaptchaVerifier;
       accounts?: CustomerAccountService;
+      loyalty?: LoyaltyService;
       onOrderPlaced?: () => void;
     } = {},
   ) {}
@@ -160,6 +167,18 @@ export class CheckoutService {
       throw new AppError(400, 'captcha_failed', 'Please complete the security check and try again');
     }
 
+    // Fake order shield: numbers the merchant blocked cannot order.
+    const blocked = await this.db.blockedPhone.findUnique({
+      where: { storeId_phone: { storeId: store.id, phone: body.customer.phone } },
+      select: { id: true },
+    });
+    if (blocked)
+      throw new AppError(
+        403,
+        'forbidden',
+        'We could not place this order. Please contact the store on WhatsApp or phone.',
+      );
+
     const { lines, unverified } = await this.priceLines(store, mergeLines(body.items));
     const subtotalMinor = lines.reduce((sum, l) => sum + l.unitMinor * l.qty, 0);
     const baseShippingMinor = shippingFor(store, subtotalMinor, body.shipping.city);
@@ -174,6 +193,16 @@ export class CheckoutService {
     const shippingMinor = applied ? applied.shippingMinor : baseShippingMinor;
     const discountMinor = applied?.discountMinor ?? 0;
     const totalMinor = subtotalMinor - discountMinor + shippingMinor;
+
+    const risk = await assessRisk(this.db, {
+      storeId: store.id,
+      phone: body.customer.phone,
+      name: body.customer.name,
+      address: body.shipping.address,
+      totalMinor,
+    });
+    const hold =
+      risk.level === 'high' && storeSettingsSchema.parse(store.settings).risk.holdHighRisk;
 
     const orderId = newId();
     try {
@@ -200,7 +229,12 @@ export class CheckoutService {
             orderRef: await this.uniqueRef(tx),
             idempotencyKey,
             requestHash,
-            status: 'pending_sync',
+            status: hold ? 'on_hold' : 'pending_sync',
+            riskScore: risk.score,
+            riskLevel: risk.level,
+            riskReasons: risk.reasons,
+            confirmToken: risk.level === 'low' ? null : randomToken(24),
+            confirmStatus: hold ? 'pending' : 'none',
             customerName: body.customer.name,
             customerPhone: body.customer.phone,
             customerEmail: body.customer.email || null,
@@ -245,10 +279,19 @@ export class CheckoutService {
       throw error;
     }
 
-    // If enqueueing fails the order stays pending_sync and the sweeper picks it up.
-    await this.queue.enqueue(orderId).catch(() => undefined);
+    // Abandoned cart recovery: this order wins back the shopper's saved checkout.
+    await markRecovered(this.db, store.id, {
+      token: body.checkoutToken,
+      phone: body.customer.phone,
+      orderId,
+    }).catch(() => undefined);
+    // If enqueueing fails the order stays pending_sync and the sweeper picks it up. Held orders
+    // go to Getorio only once the customer confirms.
+    if (!hold) await this.queue.enqueue(orderId).catch(() => undefined);
     // Customer email / message is queued: best effort, never blocks or fails the order.
     await this.extras.notifications?.orderPlaced(orderId).catch(() => undefined);
+    // Loyalty points for the buyer and their referrer: best effort, never fails the order.
+    await this.extras.loyalty?.onOrderPlaced(store, orderId).catch(() => undefined);
     this.extras.onOrderPlaced?.();
     const order = await this.db.order.findUniqueOrThrow({
       where: { id: orderId },
@@ -305,6 +348,12 @@ export class CheckoutService {
     const problems: { productId: string; variantId: string | null; reason: string }[] = [];
     const lines: PricedLine[] = [];
     let unverified = false;
+    // Flash sales lower the price here too, so checkout charges what the store shows.
+    const sales = await runningSales(this.db, store.id);
+    const price = (product: GetorioProduct, value: string) => {
+      const sale = saleFor(sales, product);
+      return toMinorUnits(sale ? salePrice(value, sale.percentOff) : value);
+    };
 
     for (const item of items) {
       const res = await this.catalog.getForCheckout(store.getorioTenantId, item.productId);
@@ -338,7 +387,7 @@ export class CheckoutService {
           name: `${product.name} - ${variant.name}`.slice(0, 200),
           sku: variant.sku,
           qty: item.qty,
-          unitMinor: toMinorUnits(variant.price),
+          unitMinor: price(product, variant.price),
         });
         continue;
       }
@@ -355,7 +404,7 @@ export class CheckoutService {
         name: product.name,
         sku: product.sku,
         qty: item.qty,
-        unitMinor: toMinorUnits(product.price),
+        unitMinor: price(product, product.price),
       });
     }
 

@@ -15,8 +15,13 @@ import { AccountApp } from '@/components/account/AccountApp';
 import { ShopAssistant } from '@/components/assistant/ShopAssistant';
 import { AddToCart } from '@/components/cart/AddToCart';
 import { Carousels } from '@/components/Carousels';
+import { SaleBar, SaleCountdown } from '@/components/sale/Countdown';
+import { BoughtTogether } from '@/components/upsell/Upsell';
 import { CartView } from '@/components/cart/CartView';
 import { CheckoutForm } from '@/components/cart/CheckoutForm';
+import { ConfirmOrder } from '@/components/cart/ConfirmOrder';
+import { RecoverCart } from '@/components/cart/RecoverCart';
+import { RefCatcher } from '@/components/cart/RefCatcher';
 import { OrderConfirmation } from '@/components/cart/OrderConfirmation';
 import { TrackOrderForm } from '@/components/cart/TrackOrderForm';
 import { PreviewBridge } from '@/components/PreviewBridge';
@@ -25,7 +30,14 @@ import { PreviewScrollKeeper } from '@/components/PreviewScrollKeeper';
 import { VisitBeacon } from '@/components/VisitBeacon';
 import { serverEnv, storefrontUrl } from '@/lib/env';
 import { fontFamilyFor } from '@/lib/fonts';
-import { getProduct, getProducts, getReviews, type Mode, type StoreResponse } from './api';
+import {
+  getProduct,
+  getProducts,
+  getRecommendations,
+  getReviews,
+  type Mode,
+  type StoreResponse,
+} from './api';
 import { buildContext, findPage, hrefBuilder, loadStore, PreviewBanner } from './context';
 import { JsonLd } from './json-ld';
 
@@ -166,7 +178,14 @@ async function Shell({
     <SiteShell
       ctx={ctx}
       fontFamily={fontFamilyFor(data.config.theme.fontFamily)}
-      banner={<PreviewBanner mode={mode} />}
+      banner={
+        <>
+          <PreviewBanner mode={mode} />
+          {data.sale ? (
+            <SaleBar {...data.sale} productsHref={hrefBuilder(mode)('/products')} />
+          ) : null}
+        </>
+      }
     >
       {children(ctx)}
       <Carousels />
@@ -178,6 +197,7 @@ async function Shell({
       ) : (
         <>
           <VisitBeacon />
+          {data.store.settings.loyalty?.enabled ? <RefCatcher /> : null}
           {data.store.settings.assistant ? (
             <ShopAssistant
               storeName={data.config.business.name}
@@ -404,7 +424,7 @@ export async function ProductPage({ params }: Props<{ id: string }>) {
   const product = await getProduct(mode, decodeURIComponent(p.id));
   if (!product) notFound();
   // "You may also like": same category first, then featured products.
-  const [sameCategory, featured, reviews] = await Promise.all([
+  const [sameCategory, featured, reviews, together] = await Promise.all([
     product.category
       ? getProducts(mode, { pageSize: 8, category: product.category.id })
       : Promise.resolve(null),
@@ -412,6 +432,7 @@ export async function ProductPage({ params }: Props<{ id: string }>) {
     data.store.settings.reviews?.enabled === false
       ? Promise.resolve(null)
       : getReviews(mode, product.id),
+    getRecommendations(mode, [product.id]),
   ]);
   const rated = reviews?.enabled && reviews.summary?.count ? reviews : null;
   const related = [...(sameCategory?.items ?? []), ...featured.items]
@@ -477,7 +498,17 @@ export async function ProductPage({ params }: Props<{ id: string }>) {
           <ProductDetail
             ctx={ctx}
             product={product}
-            purchase={<AddToCart product={product} cartHref={href('/cart')} />}
+            purchase={
+              <>
+                {product.sale ? <SaleCountdown {...product.sale} /> : null}
+                <AddToCart product={product} cartHref={href('/cart')} />
+                <BoughtTogether
+                  product={product}
+                  others={together}
+                  productHref={href('/products/{id}')}
+                />
+              </>
+            }
             reviews={
               reviews?.enabled ? (
                 <ProductReviews
@@ -511,6 +542,7 @@ export async function CartPage({ params }: Props) {
               currency={data.store.currency}
               checkoutHref={href('/checkout')}
               productsHref={href('/products')}
+              productHref={href('/products/{id}')}
             />
           </div>
         </>
@@ -541,6 +573,7 @@ export async function CheckoutPage({ params }: Props) {
                 cartHref={href('/cart')}
                 accountHref={href('/account')}
                 turnstileSiteKey={serverEnv.turnstileSiteKey}
+                loyalty={data.store.settings.loyalty}
               />
             )}
           </div>
@@ -571,6 +604,7 @@ export async function AccountPage({ params }: Props) {
                   currency={data.store.currency}
                   homeHref={href('/products')}
                   trackHref={href('/track')}
+                  loyalty={data.store.settings.loyalty?.enabled === true}
                 />
               </Suspense>
             )}
@@ -613,6 +647,46 @@ export async function OrderPage({ params }: Props<{ ref: string }>) {
             homeHref={hrefBuilder(mode)('/')}
             trackHref={hrefBuilder(mode)(`/track?ref=${encodeURIComponent(ref)}`)}
           />
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+/** Fake order shield: the link a merchant sends on WhatsApp to confirm a cash order. */
+export async function ConfirmPage({ params }: Props<{ code: string }>) {
+  const p = await params;
+  const mode = modeOf(p);
+  const data = await loadStore(mode);
+  const token = decodeURIComponent(p.code);
+  if (!/^[A-Za-z0-9_-]{20,48}$/.test(token)) notFound();
+  return (
+    <Shell mode={mode} data={data} currentPath="/confirm">
+      {(ctx) => (
+        <>
+          <PageHeader ctx={ctx} title="Confirm your order" />
+          <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 sm:px-6">
+            <ConfirmOrder token={token} homeHref={hrefBuilder(mode)('/')} />
+          </div>
+        </>
+      )}
+    </Shell>
+  );
+}
+
+/** Abandoned cart recovery: the link in the merchant's WhatsApp reminder. */
+export async function RecoverPage({ params }: Props<{ code: string }>) {
+  const p = await params;
+  const mode = modeOf(p);
+  const data = await loadStore(mode);
+  const token = decodeURIComponent(p.code);
+  if (!/^[A-Za-z0-9_-]{20,48}$/.test(token)) notFound();
+  const href = hrefBuilder(mode);
+  return (
+    <Shell mode={mode} data={data} currentPath="/cart">
+      {() => (
+        <div className="px-4">
+          <RecoverCart token={token} checkoutHref={href('/checkout')} homeHref={href('/')} />
         </div>
       )}
     </Shell>

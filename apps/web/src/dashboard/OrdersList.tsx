@@ -7,6 +7,7 @@ import { api } from './api';
 import { Icon, PATHS } from './editor/icons';
 import { useT } from './i18n';
 import { formatDate, SyncBadge, type OrderRow } from './Overview';
+import { RiskBadge, RiskPanel } from './RiskPanel';
 import { useDashboard } from './session';
 
 interface OrderDetail extends OrderRow {
@@ -22,6 +23,7 @@ interface ListResponse {
   total: number;
   statusCounts: Partial<Record<OrderRow['status'], number>>;
   totalValue: string;
+  highRisk: number;
 }
 
 type Status = '' | OrderRow['status'];
@@ -30,6 +32,7 @@ type ColumnKey = 'date' | 'customer' | 'city' | 'items' | 'total' | 'status';
 
 const STATUSES: [Status, string][] = [
   ['', 'All'],
+  ['on_hold', 'On hold'],
   ['pending_sync', 'Sending'],
   ['sync_failed', 'Failed'],
   ['synced', 'In Getorio'],
@@ -149,6 +152,7 @@ export function OrdersList() {
   const { store } = useDashboard();
   const t = useT();
   const [status, setStatus] = useState<Status>('');
+  const [riskOnly, setRiskOnly] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [range, setRange] = useState<RangeKey>('');
@@ -207,10 +211,11 @@ export function OrdersList() {
         sort,
         dir,
         ...(withStatus && status ? { status } : {}),
+        ...(riskOnly ? { risk: 'high' } : {}),
         ...(search ? { search } : {}),
         ...dates,
       }),
-    [sort, dir, status, search, dates],
+    [sort, dir, status, search, dates, riskOnly],
   );
 
   const load = useCallback(async () => {
@@ -421,13 +426,31 @@ export function OrdersList() {
                 >
                   {t(label)}
                   <span
-                    className={`text-xs tabular-nums ${value === 'sync_failed' && n ? 'rounded-full bg-red-100 px-1.5 text-red-800' : 'text-neutral-500'}`}
+                    className={`text-xs tabular-nums ${value === 'sync_failed' && n ? 'rounded-full bg-red-100 px-1.5 text-red-800' : value === 'on_hold' && n ? 'rounded-full bg-amber-100 px-1.5 text-amber-800' : 'text-neutral-500'}`}
                   >
                     {data ? n : '–'}
                   </span>
                 </button>
               );
             })}
+            <span className="mx-1 w-px self-stretch bg-neutral-200" aria-hidden="true" />
+            <button
+              type="button"
+              aria-pressed={riskOnly}
+              onClick={() => {
+                setRiskOnly((r) => !r);
+                setPage(1);
+              }}
+              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm ${riskOnly ? 'bg-red-50 font-semibold text-red-800 ring-1 ring-red-200' : 'font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'}`}
+            >
+              <span aria-hidden="true">🛡️</span>
+              High risk
+              <span
+                className={`text-xs tabular-nums ${data?.highRisk ? 'rounded-full bg-red-100 px-1.5 text-red-800' : 'text-neutral-500'}`}
+              >
+                {data ? data.highRisk : '–'}
+              </span>
+            </button>
           </div>
         )}
 
@@ -669,6 +692,9 @@ export function OrdersList() {
                               <Badge tone="amber">Check stock</Badge>
                             </span>
                           ) : null}
+                          <span className="ms-2 empty:hidden">
+                            <RiskBadge order={o} />
+                          </span>
                         </th>
                         {show('date') ? (
                           <td className="px-3 py-2.5 whitespace-nowrap text-neutral-600">
@@ -742,6 +768,20 @@ export function OrdersList() {
                       {detail ? (
                         <tr>
                           <td colSpan={colCount} className="bg-neutral-50 px-12 py-4">
+                            {store ? (
+                              <RiskPanel
+                                storeId={store.id}
+                                order={detail}
+                                onChanged={async (message) => {
+                                  setToast(message);
+                                  const { order } = await api<{ order: OrderDetail }>(
+                                    `/stores/${store.id}/orders/${detail.id}`,
+                                  );
+                                  setOpen((m) => ({ ...m, [detail.id]: order }));
+                                  await load();
+                                }}
+                              />
+                            ) : null}
                             <div className="grid gap-6 text-sm sm:grid-cols-[1fr_1.4fr]">
                               <div className="space-y-1">
                                 <p className="text-xs font-semibold text-neutral-500 uppercase">

@@ -62,6 +62,13 @@ export interface StoreSettings {
   rtl: boolean;
   reviews: { enabled: boolean; autoPublish: boolean; buyersOnly: boolean };
   assistant?: { enabled: boolean };
+  risk?: { holdHighRisk: boolean };
+  loyalty?: {
+    enabled: boolean;
+    pointsPerHundred: number;
+    minRedeem: number;
+    referralReward: number;
+  };
 }
 
 export interface Store {

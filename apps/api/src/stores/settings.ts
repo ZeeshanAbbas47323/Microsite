@@ -30,6 +30,20 @@ export const storeSettingsSchema = z.strictObject({
     .default({ enabled: true, autoPublish: false, buyersOnly: false }),
   /** AI shopping assistant chat on the storefront. */
   assistant: z.strictObject({ enabled: z.boolean() }).default({ enabled: true }),
+  /** Fake order shield: high-risk cash orders wait for the customer's confirmation. */
+  risk: z.strictObject({ holdHighRisk: z.boolean() }).default({ holdHighRisk: true }),
+  /** Loyalty points and referrals (off until the merchant switches it on). 1 point = Rs 1. */
+  loyalty: z
+    .strictObject({
+      enabled: z.boolean(),
+      /** Points earned per Rs 100 spent (after discounts, before delivery). */
+      pointsPerHundred: z.number().int().min(1).max(50),
+      /** Smallest number of points a customer can turn into a code. */
+      minRedeem: z.number().int().min(10).max(100_000),
+      /** Rs off a friend's first order, and points for the customer who referred them. */
+      referralReward: z.number().int().min(0).max(100_000),
+    })
+    .default({ enabled: false, pointsPerHundred: 2, minRedeem: 100, referralReward: 200 }),
 });
 export type StoreSettings = z.infer<typeof storeSettingsSchema>;
 
@@ -42,6 +56,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   rtl: false,
   reviews: { enabled: true, autoPublish: false, buyersOnly: false },
   assistant: { enabled: true },
+  risk: { holdHighRisk: true },
+  loyalty: { enabled: false, pointsPerHundred: 2, minRedeem: 100, referralReward: 200 },
 };
 
 /** Partial update accepted by `PATCH /stores/:id/settings`. */
@@ -54,18 +70,30 @@ export const storeSettingsPatchSchema = z.strictObject({
   rtl: z.boolean().optional(),
   reviews: storeSettingsSchema.shape.reviews.unwrap().partial().optional(),
   assistant: storeSettingsSchema.shape.assistant.unwrap().partial().optional(),
+  risk: storeSettingsSchema.shape.risk.unwrap().partial().optional(),
+  loyalty: storeSettingsSchema.shape.loyalty.unwrap().partial().optional(),
   /** Changing it keeps the old subdomain redirecting for 30 days (FR-6.6). */
   subdomain: z.string().optional(),
 });
 export type StoreSettingsPatch = z.infer<typeof storeSettingsPatchSchema>;
 
 export function mergeSettings(current: StoreSettings, patch: StoreSettingsPatch): StoreSettings {
-  const { subdomain: _subdomain, notifications, reviews, assistant, ...rest } = patch;
+  const {
+    subdomain: _subdomain,
+    notifications,
+    reviews,
+    assistant,
+    risk,
+    loyalty,
+    ...rest
+  } = patch;
   return storeSettingsSchema.parse({
     ...current,
     ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
     notifications: { ...current.notifications, ...notifications },
     reviews: { ...current.reviews, ...reviews },
     assistant: { ...current.assistant, ...assistant },
+    risk: { ...current.risk, ...risk },
+    loyalty: { ...current.loyalty, ...loyalty },
   });
 }

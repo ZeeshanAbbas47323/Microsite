@@ -88,7 +88,7 @@ export class OrderSyncService {
     });
     if (!order) return 'missing';
     if (order.status === 'synced') return 'already_synced';
-    if (order.status === 'cancelled') return 'skipped';
+    if (order.status === 'cancelled' || order.status === 'on_hold') return 'skipped';
 
     try {
       const { getorioOrderId } = await this.getorio.createOrder(

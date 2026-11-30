@@ -1,6 +1,11 @@
 import { ReviewService } from '../src/reviews/review-service';
 import { LiveService } from '../src/stores/live';
 import { AssistantService } from '../src/assistant/assistant-service';
+import { OrderShieldService } from '../src/orders/order-shield';
+import { AbandonedCheckoutService } from '../src/orders/abandoned';
+import { SaleService } from '../src/sales/sale-service';
+import { RecommendationService } from '../src/catalog/recommendations';
+import { LoyaltyService } from '../src/loyalty/loyalty-service';
 import { CustomerAccountService } from '../src/customers/customer-accounts';
 import { CustomerService } from '../src/customers/customer-service';
 import { DiscountService } from '../src/discounts/discount-service';
@@ -47,7 +52,11 @@ export function testDb(): Db {
 }
 
 const TABLES = [
+  'loyalty_entries',
   'product_reviews',
+  'blocked_phones',
+  'abandoned_checkouts',
+  'sales',
   'order_items',
   'orders',
   'discounts',
@@ -143,6 +152,7 @@ export async function createTestApp(
     dailyLimit: options.commandLimit ?? 30,
   });
   const accounts = new CustomerAccountService(d, cache);
+  const loyalty = new LoyaltyService(d, stores, () => new Date(options.now?.() ?? Date.now()));
   const app = await buildApp({
     db: d,
     sessions: new SessionManager(new MemorySessionStore(options.now), options.now),
@@ -173,9 +183,20 @@ export async function createTestApp(
     discounts: new DiscountService(d, stores),
     reviews: new ReviewService(d, stores, catalog, accounts, revalidator),
     assistant: new AssistantService(catalog, commandLlm, cache),
+    shield: new OrderShieldService(d, stores, queue, loyalty),
+    loyalty,
+    recommendations: new RecommendationService(d, catalog),
+    sales: new SaleService(d, stores, revalidator, () => new Date(options.now?.() ?? Date.now())),
+    abandoned: new AbandonedCheckoutService(
+      d,
+      stores,
+      catalog,
+      () => new Date(options.now?.() ?? Date.now()),
+    ),
     live: new LiveService(d, stores, catalog, null, () => new Date(options.now?.() ?? Date.now())),
     checkout: new CheckoutService(d, catalog, queue, {
       accounts,
+      loyalty,
       onOrderPlaced: () => metrics.ordersPlaced.inc(),
     }),
     revalidator,

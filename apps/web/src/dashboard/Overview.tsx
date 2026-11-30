@@ -6,7 +6,7 @@ import { useT } from './i18n';
 export interface OrderRow {
   id: string;
   orderRef: string;
-  status: 'pending_sync' | 'synced' | 'sync_failed' | 'cancelled';
+  status: 'pending_sync' | 'synced' | 'sync_failed' | 'cancelled' | 'on_hold';
   customerName: string;
   customerPhone: string;
   city: string;
@@ -22,6 +22,9 @@ export interface OrderRow {
   syncAttempts: number;
   lastSyncError: string | null;
   createdAt: string;
+  /** Fake order shield. */
+  risk: { score: number; level: 'low' | 'medium' | 'high'; reasons: string[] };
+  confirmStatus: 'none' | 'pending' | 'confirmed' | 'declined';
 }
 
 export function SyncBadge({ status }: { status: OrderRow['status'] }) {
@@ -29,6 +32,7 @@ export function SyncBadge({ status }: { status: OrderRow['status'] }) {
   if (status === 'synced') return <Badge tone="green">{t('In Getorio')}</Badge>;
   if (status === 'sync_failed') return <Badge tone="red">{t('Sync failed')}</Badge>;
   if (status === 'cancelled') return <Badge>{t('Cancelled')}</Badge>;
+  if (status === 'on_hold') return <Badge tone="amber">{t('On hold')}</Badge>;
   return <Badge tone="amber">{t('Sending to Getorio')}</Badge>;
 }
 

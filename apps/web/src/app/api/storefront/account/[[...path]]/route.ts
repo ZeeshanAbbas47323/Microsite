@@ -7,7 +7,8 @@ import {
   storeHostOf,
 } from '@/lib/customer-session';
 
-const ALLOWED = /^(|register|login|logout|password|orders|addresses|addresses\/[0-9a-f-]{36})$/;
+const ALLOWED =
+  /^(|register|login|logout|password|orders|addresses|addresses\/[0-9a-f-]{36}|loyalty|loyalty\/redeem)$/;
 
 /**
  * Same-origin customer account endpoint for storefronts. Forwards to the public account API with

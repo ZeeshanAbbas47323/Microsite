@@ -19,10 +19,13 @@ const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: PATHS.home },
   { href: '/dashboard/live', label: 'Live', icon: PATHS.pulse },
   { href: '/dashboard/orders', label: 'Orders', icon: PATHS.orders },
+  { href: '/dashboard/abandoned', label: 'Abandoned carts', icon: PATHS.cart },
   { href: '/dashboard/products', label: 'Products', icon: PATHS.products },
   { href: '/dashboard/customers', label: 'Customers', icon: PATHS.customers },
   { href: '/dashboard/reviews', label: 'Reviews', icon: PATHS.star },
   { href: '/dashboard/discounts', label: 'Discounts', icon: PATHS.discounts },
+  { href: '/dashboard/sales', label: 'Flash sales', icon: PATHS.bolt },
+  { href: '/dashboard/loyalty', label: 'Loyalty', icon: PATHS.gift },
   { href: '/dashboard/design', label: 'Design', icon: PATHS.design },
   { href: '/dashboard/domains', label: 'Domains', icon: PATHS.domains },
 ];

@@ -17,6 +17,7 @@ export interface OrderListQuery {
   /** Pakistan calendar days, inclusive (YYYY-MM-DD). */
   from?: string;
   to?: string;
+  risk?: 'high' | 'medium' | 'low';
 }
 
 /** Midnight in Pakistan (UTC+5, no DST) as an instant. */
@@ -60,10 +61,14 @@ export class MerchantOrderService {
           }
         : {}),
     };
-    const where = { ...base, ...(q.status ? { status: q.status } : {}) };
+    const where = {
+      ...base,
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.risk ? { riskLevel: q.risk } : {}),
+    };
     const sort = q.sort ?? 'createdAt';
     const dir = q.dir ?? 'desc';
-    const [rows, total, statuses, sum] = await Promise.all([
+    const [rows, total, statuses, sum, risky] = await Promise.all([
       this.db.order.findMany({
         where,
         orderBy: [{ [sort]: dir }, { createdAt: 'desc' }],
@@ -75,6 +80,7 @@ export class MerchantOrderService {
       // Counts per status for the filter tabs (same search and dates, any status).
       this.db.order.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
       this.db.order.aggregate({ where, _sum: { total: true } }),
+      this.db.order.count({ where: { ...base, riskLevel: 'high', status: { not: 'cancelled' } } }),
     ]);
     return {
       items: rows.map(({ _count, ...o }) => ({ ...this.toDto(o), itemCount: _count.items })),
@@ -84,6 +90,8 @@ export class MerchantOrderService {
       statusCounts: Object.fromEntries(statuses.map((r) => [r.status, r._count._all])),
       /** Sum of totals for every matching order (all pages). */
       totalValue: (sum._sum.total ?? 0).toFixed(2),
+      /** High-risk orders that are not cancelled (same search and dates). */
+      highRisk: risky,
     };
   }
 
@@ -142,6 +150,11 @@ export class MerchantOrderService {
     syncAttempts: number;
     lastSyncError: string | null;
     createdAt: Date;
+    riskScore: number;
+    riskLevel: string;
+    riskReasons: unknown;
+    confirmStatus: string;
+    confirmedAt: Date | null;
   }) {
     return {
       id: o.id,
@@ -164,6 +177,13 @@ export class MerchantOrderService {
       syncAttempts: o.syncAttempts,
       lastSyncError: o.lastSyncError,
       createdAt: o.createdAt.toISOString(),
+      risk: {
+        score: o.riskScore,
+        level: o.riskLevel,
+        reasons: Array.isArray(o.riskReasons) ? (o.riskReasons as string[]) : [],
+      },
+      confirmStatus: o.confirmStatus,
+      confirmedAt: o.confirmedAt?.toISOString() ?? null,
     };
   }
 }

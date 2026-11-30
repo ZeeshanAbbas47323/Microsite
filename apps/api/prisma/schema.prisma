@@ -68,6 +68,49 @@ enum OrderStatus {
   synced
   sync_failed
   cancelled
+  /// Risky order waiting for the customer to confirm before it goes to Getorio.
+  on_hold
+}
+
+enum DiscountKind {
+  manual
+  /// A customer's points turned into a one-time code (only they can use it).
+  reward
+  /// A customer's referral code: first order only, the referrer earns points.
+  referral
+}
+
+enum LoyaltyReason {
+  order
+  referral
+  redeem
+  reversal
+  adjust
+}
+
+enum SaleScope {
+  all
+  category
+  products
+}
+
+enum CheckoutStatus {
+  open
+  reminded
+  recovered
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+}
+
+enum ConfirmStatus {
+  none
+  pending
+  confirmed
+  declined
 }
 
 /// Local mapping of a Getorio user who has signed in through SSO.
@@ -106,7 +149,7 @@ model Store {
   createdAt          DateTime    @default(now()) @map("created_at") @db.DateTime(3)
   updatedAt          DateTime    @updatedAt @map("updated_at") @db.DateTime(3)
 
-  owner         Merchant         @relation(fields: [ownerUserId], references: [id])
+  owner         Merchant            @relation(fields: [ownerUserId], references: [id])
   domains       Domain[]
   versions      SiteVersion[]
   commandLogs   CommandLog[]
@@ -118,6 +161,9 @@ model Store {
   customers     Customer[]
   discounts     Discount[]
   reviews       ProductReview[]
+  blockedPhones BlockedPhone[]
+  checkouts     AbandonedCheckout[]
+  sales         Sale[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -212,46 +258,54 @@ model StoreProduct {
 }
 
 model Order {
-  id              String      @id @db.Char(36)
-  storeId         String      @map("store_id") @db.Char(36)
-  getorioTenantId String      @map("getorio_tenant_id") @db.VarChar(64)
-  orderRef        String      @unique @map("order_ref") @db.VarChar(32)
-  idempotencyKey  String      @map("idempotency_key") @db.VarChar(128)
+  id              String        @id @db.Char(36)
+  storeId         String        @map("store_id") @db.Char(36)
+  getorioTenantId String        @map("getorio_tenant_id") @db.VarChar(64)
+  orderRef        String        @unique @map("order_ref") @db.VarChar(32)
+  idempotencyKey  String        @map("idempotency_key") @db.VarChar(128)
   /// SHA-256 of the normalized checkout request, to detect a reused key with a different cart.
-  requestHash     String      @default("") @map("request_hash") @db.Char(64)
-  status          OrderStatus @default(pending_sync)
-  customerName    String      @map("customer_name") @db.VarChar(120)
-  customerPhone   String      @map("customer_phone") @db.VarChar(20)
-  customerEmail   String?     @map("customer_email") @db.VarChar(254)
-  address         String      @db.VarChar(250)
-  city            String      @db.VarChar(80)
-  notes           String?     @db.VarChar(500)
-  subtotal        Decimal     @db.Decimal(12, 2)
-  shippingFee     Decimal     @map("shipping_fee") @db.Decimal(12, 2)
-  total           Decimal     @db.Decimal(12, 2)
-  currency        String      @db.Char(3)
-  paymentMethod   String      @map("payment_method") @db.VarChar(20)
+  requestHash     String        @default("") @map("request_hash") @db.Char(64)
+  status          OrderStatus   @default(pending_sync)
+  customerName    String        @map("customer_name") @db.VarChar(120)
+  customerPhone   String        @map("customer_phone") @db.VarChar(20)
+  customerEmail   String?       @map("customer_email") @db.VarChar(254)
+  address         String        @db.VarChar(250)
+  city            String        @db.VarChar(80)
+  notes           String?       @db.VarChar(500)
+  subtotal        Decimal       @db.Decimal(12, 2)
+  shippingFee     Decimal       @map("shipping_fee") @db.Decimal(12, 2)
+  total           Decimal       @db.Decimal(12, 2)
+  currency        String        @db.Char(3)
+  paymentMethod   String        @map("payment_method") @db.VarChar(20)
   /// Set when checkout used cached stock because Getorio was unreachable (§9.3).
-  stockUnverified Boolean     @default(false) @map("stock_unverified")
+  stockUnverified Boolean       @default(false) @map("stock_unverified")
   /// Coupon applied at checkout (code and amount are snapshots).
-  discountId      String?     @map("discount_id") @db.Char(36)
-  discountCode    String?     @map("discount_code") @db.VarChar(32)
-  discountTotal   Decimal     @default(0) @map("discount_total") @db.Decimal(12, 2)
+  discountId      String?       @map("discount_id") @db.Char(36)
+  discountCode    String?       @map("discount_code") @db.VarChar(32)
+  discountTotal   Decimal       @default(0) @map("discount_total") @db.Decimal(12, 2)
   /// Linked by account or by phone; drives the merchant's customer profiles.
-  customerId      String?     @map("customer_id") @db.Char(36)
+  customerId      String?       @map("customer_id") @db.Char(36)
   /// True when placed while signed in: only these show in the customer's own account.
-  viaAccount      Boolean     @default(false) @map("via_account")
-  getorioOrderId  String?     @map("getorio_order_id") @db.VarChar(64)
-  syncAttempts    Int         @default(0) @map("sync_attempts")
-  lastSyncError   String?     @map("last_sync_error") @db.VarChar(500)
-  syncedAt        DateTime?   @map("synced_at") @db.DateTime(3)
-  createdAt       DateTime    @default(now()) @map("created_at") @db.DateTime(3)
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.DateTime(3)
+  viaAccount      Boolean       @default(false) @map("via_account")
+  /// Fake order shield: 0-100 from order signals; reasons are short merchant-facing lines.
+  riskScore       Int           @default(0) @map("risk_score")
+  riskLevel       RiskLevel     @default(low) @map("risk_level")
+  riskReasons     Json?         @map("risk_reasons")
+  /// Secret for the customer's confirm / cancel link (sent on WhatsApp).
+  confirmToken    String?       @unique @map("confirm_token") @db.VarChar(48)
+  confirmStatus   ConfirmStatus @default(none) @map("confirm_status")
+  confirmedAt     DateTime?     @map("confirmed_at") @db.DateTime(3)
+  getorioOrderId  String?       @map("getorio_order_id") @db.VarChar(64)
+  syncAttempts    Int           @default(0) @map("sync_attempts")
+  lastSyncError   String?       @map("last_sync_error") @db.VarChar(500)
+  syncedAt        DateTime?     @map("synced_at") @db.DateTime(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.DateTime(3)
 
-  store    Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store    Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
   items    OrderItem[]
-  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  discount Discount?   @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  customer Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  discount Discount?       @relation(fields: [discountId], references: [id], onDelete: SetNull)
   reviews  ProductReview[]
 
   /// Idempotency keys come from browsers, so they are unique per store, not globally.
@@ -260,6 +314,7 @@ model Order {
   @@index([status, updatedAt])
   @@index([customerId, createdAt])
   @@index([discountId])
+  @@index([storeId, riskLevel])
   @@map("orders")
 }
 
@@ -360,6 +415,9 @@ model Customer {
   lastCity         String?   @map("last_city") @db.VarChar(80)
   registeredAt     DateTime? @map("registered_at") @db.DateTime(3)
   lastLoginAt      DateTime? @map("last_login_at") @db.DateTime(3)
+  /// Loyalty: the customer's own referral code (also a discount code) and points balance.
+  referralCode     String?   @map("referral_code") @db.VarChar(32)
+  pointsBalance    Int       @default(0) @map("points_balance")
   createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
@@ -367,9 +425,11 @@ model Customer {
   addresses CustomerAddress[]
   orders    Order[]
   reviews   ProductReview[]
+  loyalty   LoyaltyEntry[]
 
   @@unique([storeId, phone])
   @@unique([storeId, email])
+  @@unique([storeId, referralCode])
   @@index([storeId, createdAt])
   @@index([storeId, lastOrderAt])
   @@index([storeId, totalSpent])
@@ -396,26 +456,33 @@ model CustomerAddress {
 
 /// Discount codes created in the dashboard and redeemed at checkout.
 model Discount {
-  id               String       @id @db.Char(36)
-  storeId          String       @map("store_id") @db.Char(36)
-  getorioTenantId  String       @map("getorio_tenant_id") @db.VarChar(64)
+  id                 String       @id @db.Char(36)
+  storeId            String       @map("store_id") @db.Char(36)
+  getorioTenantId    String       @map("getorio_tenant_id") @db.VarChar(64)
   /// Upper-cased.
-  code             String       @db.VarChar(32)
-  description      String?      @db.VarChar(200)
-  type             DiscountType
+  code               String       @db.VarChar(32)
+  description        String?      @db.VarChar(200)
+  type               DiscountType
   /// Percent (1-100) or an amount in the store currency; 0 for free shipping.
-  value            Decimal      @db.Decimal(12, 2)
+  value              Decimal      @db.Decimal(12, 2)
   /// Caps a percentage discount.
-  maxDiscount      Decimal?     @map("max_discount") @db.Decimal(12, 2)
-  minSubtotal      Decimal?     @map("min_subtotal") @db.Decimal(12, 2)
-  usageLimit       Int?         @map("usage_limit")
-  perCustomerLimit Int?         @map("per_customer_limit")
-  usedCount        Int          @default(0) @map("used_count")
-  startsAt         DateTime     @map("starts_at") @db.DateTime(3)
-  endsAt           DateTime?    @map("ends_at") @db.DateTime(3)
-  active           Boolean      @default(true)
-  createdAt        DateTime     @default(now()) @map("created_at") @db.DateTime(3)
-  updatedAt        DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
+  maxDiscount        Decimal?     @map("max_discount") @db.Decimal(12, 2)
+  minSubtotal        Decimal?     @map("min_subtotal") @db.Decimal(12, 2)
+  usageLimit         Int?         @map("usage_limit")
+  perCustomerLimit   Int?         @map("per_customer_limit")
+  usedCount          Int          @default(0) @map("used_count")
+  kind               DiscountKind @default(manual)
+  /// Reward codes: only this customer (by phone) may use it.
+  ownerCustomerId    String?      @map("owner_customer_id") @db.Char(36)
+  /// Only for a phone's first order in this store.
+  firstOrderOnly     Boolean      @default(false) @map("first_order_only")
+  /// Referral codes: the customer who earns points when a friend uses it.
+  referrerCustomerId String?      @map("referrer_customer_id") @db.Char(36)
+  startsAt           DateTime     @map("starts_at") @db.DateTime(3)
+  endsAt             DateTime?    @map("ends_at") @db.DateTime(3)
+  active             Boolean      @default(true)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
 
   store  Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
   orders Order[]
@@ -464,4 +531,97 @@ model ProductReview {
   @@index([customerId])
   @@index([orderId])
   @@map("product_reviews")
+}
+
+/// Phone numbers a store refuses orders from (fake order shield).
+model BlockedPhone {
+  id              String   @id @db.Char(36)
+  storeId         String   @map("store_id") @db.Char(36)
+  getorioTenantId String   @map("getorio_tenant_id") @db.VarChar(64)
+  /// +923XXXXXXXXX
+  phone           String   @db.VarChar(20)
+  reason          String?  @db.VarChar(200)
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, phone])
+  @@map("blocked_phones")
+}
+
+/// A checkout where the shopper typed their phone but has not ordered (yet).
+model AbandonedCheckout {
+  id               String         @id @db.Char(36)
+  storeId          String         @map("store_id") @db.Char(36)
+  getorioTenantId  String         @map("getorio_tenant_id") @db.VarChar(64)
+  /// Secret for the shopper's "back to your cart" link.
+  token            String         @unique @db.VarChar(48)
+  customerName     String?        @map("customer_name") @db.VarChar(120)
+  /// +923XXXXXXXXX
+  customerPhone    String         @map("customer_phone") @db.VarChar(20)
+  city             String?        @db.VarChar(80)
+  /// [{ productId, variantId, qty, name, variantName, price, image }]
+  items            Json
+  subtotal         Decimal        @db.Decimal(12, 2)
+  currency         String         @db.Char(3)
+  status           CheckoutStatus @default(open)
+  reminderCount    Int            @default(0) @map("reminder_count")
+  remindedAt       DateTime?      @map("reminded_at") @db.DateTime(3)
+  recoveredOrderId String?        @map("recovered_order_id") @db.Char(36)
+  recoveredAt      DateTime?      @map("recovered_at") @db.DateTime(3)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, status, updatedAt])
+  @@index([storeId, customerPhone])
+  @@map("abandoned_checkouts")
+}
+
+/// Flash sale: a percentage off for a set time, applied automatically (no code).
+model Sale {
+  id              String    @id @db.Char(36)
+  storeId         String    @map("store_id") @db.Char(36)
+  getorioTenantId String    @map("getorio_tenant_id") @db.VarChar(64)
+  name            String    @db.VarChar(80)
+  percentOff      Int       @map("percent_off")
+  scope           SaleScope @default(all)
+  categoryId      String?   @map("category_id") @db.VarChar(64)
+  /// Getorio product ids when scope is `products`.
+  productIds      Json?     @map("product_ids")
+  startsAt        DateTime  @map("starts_at") @db.DateTime(3)
+  endsAt          DateTime  @map("ends_at") @db.DateTime(3)
+  /// False once the merchant stops it early.
+  active          Boolean   @default(true)
+  /// Countdown bar across the top of the store while it runs.
+  showBar         Boolean   @default(true) @map("show_bar")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, endsAt])
+  @@map("sales")
+}
+
+/// Points earned and spent (loyalty programme). The customer's balance is kept on Customer.
+model LoyaltyEntry {
+  id              String        @id @db.Char(36)
+  storeId         String        @map("store_id") @db.Char(36)
+  getorioTenantId String        @map("getorio_tenant_id") @db.VarChar(64)
+  customerId      String        @map("customer_id") @db.Char(36)
+  /// Positive when earned, negative when spent or taken back.
+  points          Int
+  reason          LoyaltyReason
+  orderId         String?       @map("order_id") @db.Char(36)
+  note            String?       @db.VarChar(200)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.DateTime(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([orderId])
+  @@map("loyalty_entries")
 }

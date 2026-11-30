@@ -27,6 +27,11 @@ import { BullOrderSyncQueue, OrderSyncService, type Alert } from './orders/order
 import { ReviewService } from './reviews/review-service';
 import { LiveService } from './stores/live';
 import { AssistantService } from './assistant/assistant-service';
+import { OrderShieldService } from './orders/order-shield';
+import { AbandonedCheckoutService } from './orders/abandoned';
+import { SaleService } from './sales/sale-service';
+import { RecommendationService } from './catalog/recommendations';
+import { LoyaltyService } from './loyalty/loyalty-service';
 import { HttpSiteRevalidator } from './stores/http-revalidator';
 import { createDnsLookup, DomainService } from './stores/domains';
 import { CustomerAccountService } from './customers/customer-accounts';
@@ -117,6 +122,7 @@ export function createContainer(
       : undefined;
 
   const accounts = new CustomerAccountService(db, cache);
+  const loyalty = new LoyaltyService(db, stores);
   const reviews = new ReviewService(db, stores, catalog, accounts, revalidator);
   const live = new LiveService(db, stores, catalog, redis);
   const deps: AppDeps = {
@@ -126,6 +132,11 @@ export function createContainer(
     reviews,
     live,
     assistant: new AssistantService(catalog, commandLlm, cache),
+    shield: new OrderShieldService(db, stores, queue, loyalty),
+    loyalty,
+    abandoned: new AbandonedCheckoutService(db, stores, catalog),
+    sales: new SaleService(db, stores, revalidator),
+    recommendations: new RecommendationService(db, catalog),
     db,
     redis,
     sessions: new SessionManager(new RedisSessionStore(redis, env.SESSION_SECRET)),
@@ -159,6 +170,7 @@ export function createContainer(
     checkout: new CheckoutService(db, catalog, queue, {
       notifications,
       accounts,
+      loyalty,
       onOrderPlaced: () => metrics.ordersPlaced.inc(),
       ...(env.TURNSTILE_SECRET ? { captcha: new TurnstileVerifier(env.TURNSTILE_SECRET) } : {}),
     }),

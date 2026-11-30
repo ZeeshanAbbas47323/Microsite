@@ -81,7 +81,11 @@ test('theme editor: select, edit, preview, undo; accessible', async ({ page }) =
 
   // Double-click a text in the preview to type over it; the sidebar field follows along.
   const live = page.frameLocator('iframe[title="Store preview"]:not([aria-hidden])');
-  await live.getByRole('heading', { level: 1 }).dblclick();
+  // After undo the preview reloads; retry until the double-click lands on the settled frame.
+  await expect(async () => {
+    await live.getByRole('heading', { level: 1 }).dblclick({ timeout: 3000 });
+    await expect(page.getByLabel('Heading', { exact: true })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('Fresh arrivals');
   await expect(page.getByLabel('Heading', { exact: true })).toHaveValue('Fresh arrivals');

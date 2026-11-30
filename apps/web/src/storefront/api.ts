@@ -59,10 +59,19 @@ async function get<T>(
   return (await res.json()) as T;
 }
 
+export interface RunningSale {
+  name: string;
+  percentOff: number;
+  scope: 'all' | 'category' | 'products';
+  endsAt: string;
+}
+
 export interface StoreResponse {
   store: StoreInfo & { timezone: string };
   config: SiteConfig;
   preview: boolean;
+  /** Flash sale for the countdown bar; missing from responses cached before sales existed. */
+  sale?: RunningSale | null;
 }
 
 export const getStore = (mode: Mode) => get<StoreResponse>('/public/store', mode);
@@ -139,5 +148,19 @@ export async function getReviews(mode: Mode, productId: string): Promise<Reviews
     );
   } catch {
     return null;
+  }
+}
+
+/** "Frequently bought together" for a product page; empty when unavailable. */
+export async function getRecommendations(mode: Mode, ids: string[]): Promise<PublicProduct[]> {
+  try {
+    return (
+      await get<{ items: PublicProduct[] }>('/public/recommendations', mode, {
+        ids: ids.join(','),
+        limit: 3,
+      })
+    ).items;
+  } catch {
+    return [];
   }
 }

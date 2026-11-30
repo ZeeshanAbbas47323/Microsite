@@ -23,6 +23,8 @@ export interface PublicProduct {
   }[];
   /** Published reviews: average stars and how many. Null or missing when there are none. */
   rating?: { average: number; count: number } | null;
+  /** Running flash sale on this product (its price is already lowered). */
+  sale?: { name: string; percentOff: number; endsAt: string } | null;
 }
 
 /** A product category with one of its product photos, for "Shop by category" tiles. */
@@ -47,6 +49,8 @@ export interface StoreInfo {
     reviews?: { enabled: boolean; buyersOnly: boolean };
     /** AI shopping assistant available on this store. */
     assistant?: boolean;
+    /** Loyalty points and referrals. */
+    loyalty?: { enabled: boolean; pointsPerHundred: number; referralReward: number };
   };
 }
 
