@@ -52,6 +52,8 @@ const NAV: NavGroup[] = [
     children: [
       { href: '/dashboard/discounts', label: 'Discounts' },
       { href: '/dashboard/sales', label: 'Flash sales' },
+      { href: '/dashboard/campaigns', label: 'WhatsApp campaigns' },
+      { href: '/dashboard/social', label: 'Social kit' },
     ],
   },
   {

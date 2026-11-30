@@ -27,12 +27,29 @@ export class StubCommandLlm implements CommandLlm {
           ? stubAssistant(request.user)
           : request.name === 'business_coach'
             ? stubCoach(request.user)
-            : stubBrief(request.user),
+            : request.name === 'campaign_message'
+              ? {
+                  message:
+                    'Salam {name}! {store} se khaas offer, abhi dekhein: {link}\nAise messages nahi chahiye to STOP likh dein.',
+                }
+              : request.name === 'social_caption'
+                ? stubCaption(request.user)
+                : stubBrief(request.user),
       model: this.model,
       promptTokens: 0,
       completionTokens: 0,
     };
   }
+}
+
+/** Caption that repeats the product line, so tests can see the brief reached the model. */
+function stubCaption(user: string) {
+  const product = /Product: ([^\n]+)/.exec(user)?.[1] ?? 'This product';
+  const price = /Price: ([^\n]+)/.exec(user)?.[1] ?? '';
+  return {
+    caption: `${product} ab sirf ${price} mein! Order ke liye bio mein link dekhein.`,
+    hashtags: ['#StubShop', 'Pakistan', 'bad tag!'],
+  };
 }
 
 /** Coach note built from the first fact lines, so tests can see the facts reached the model. */

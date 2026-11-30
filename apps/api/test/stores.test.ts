@@ -318,6 +318,7 @@ describe('settings (FR-6.6)', () => {
       assistant: { enabled: true },
       risk: { holdHighRisk: true },
       loyalty: { enabled: false, pointsPerHundred: 2, minRedeem: 100, referralReward: 200 },
+      bio: { headline: '', productIds: [] },
     });
   });
 

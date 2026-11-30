@@ -100,6 +100,54 @@ export async function merchantCommerceRoutes(app: FastifyInstance, deps: AppDeps
     return reply.status(204).send();
   });
 
+  // WhatsApp broadcast campaigns
+  const campaignParams = z.object({ id: z.uuid(), cid: z.uuid() });
+  app.get('/stores/:id/campaigns', async (request) => {
+    const { id } = storeParams.parse(request.params);
+    return deps.campaigns.overview(authOf(request).getorioTenantId, id);
+  });
+  app.post(
+    '/stores/:id/campaigns/draft',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request) => {
+      const { id } = storeParams.parse(request.params);
+      return deps.campaigns.draft(authOf(request).getorioTenantId, id, request.body);
+    },
+  );
+  app.post('/stores/:id/campaigns', async (request, reply) => {
+    const { id } = storeParams.parse(request.params);
+    return reply
+      .status(201)
+      .send(await deps.campaigns.create(authOf(request).getorioTenantId, id, request.body));
+  });
+  app.get('/stores/:id/campaigns/:cid', async (request) => {
+    const { id, cid } = campaignParams.parse(request.params);
+    return { campaign: await deps.campaigns.detail(authOf(request).getorioTenantId, id, cid) };
+  });
+  app.post('/stores/:id/campaigns/:cid/recipients/:rid/sent', async (request) => {
+    const { id, cid, rid } = campaignParams.extend({ rid: z.uuid() }).parse(request.params);
+    return deps.campaigns.markSent(authOf(request).getorioTenantId, id, cid, rid);
+  });
+  app.delete('/stores/:id/campaigns/:cid', async (request, reply) => {
+    const { id, cid } = campaignParams.parse(request.params);
+    await deps.campaigns.remove(authOf(request).getorioTenantId, id, cid);
+    return reply.status(204).send();
+  });
+
+  // Social commerce kit
+  app.post(
+    '/stores/:id/social/caption',
+    { config: { rateLimit: { max: 15, timeWindow: '1 minute' } } },
+    async (request) => {
+      const { id } = storeParams.parse(request.params);
+      return deps.social.caption(authOf(request).getorioTenantId, id, request.body);
+    },
+  );
+  app.get('/stores/:id/social', async (request) => {
+    const { id } = storeParams.parse(request.params);
+    return deps.social.performance(authOf(request).getorioTenantId, id);
+  });
+
   // Abandoned cart recovery
   app.get('/stores/:id/abandoned-checkouts', async (request) => {
     const { id } = storeParams.parse(request.params);

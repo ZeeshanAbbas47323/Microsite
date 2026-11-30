@@ -172,6 +172,8 @@ const UR: Record<string, string> = {
   Show: 'دکھائیں',
   Loyalty: 'لائلٹی',
   'Flash sales': 'فلیش سیل',
+  'WhatsApp campaigns': 'واٹس ایپ مہمات',
+  'Social kit': 'سوشل کٹ',
   'Abandoned carts': 'چھوڑے گئے کارٹ',
   'Speak a change': 'بول کر تبدیلی کریں',
   'Stop listening': 'سننا بند کریں',

@@ -45,6 +45,8 @@ import type { CheckoutService } from './orders/checkout-service';
 import type { OrderTrackingService } from './orders/order-tracking';
 import type { AnalyticsService } from './stores/analytics';
 import type { CoachService } from './stores/coach';
+import type { CampaignService } from './marketing/campaign-service';
+import type { SocialService } from './marketing/social-service';
 import type { DomainService } from './stores/domains';
 import type { MagicStoreService } from './stores/magic';
 import type { MerchantOrderService } from './orders/merchant-orders';
@@ -72,6 +74,8 @@ export interface AppDeps {
   live: LiveService;
   assistant: AssistantService;
   coach: CoachService;
+  campaigns: CampaignService;
+  social: SocialService;
   shield: OrderShieldService;
   abandoned: AbandonedCheckoutService;
   sales: SaleService;

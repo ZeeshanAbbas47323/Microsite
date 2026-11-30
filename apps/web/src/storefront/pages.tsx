@@ -6,7 +6,7 @@ import {
   Sections,
   SiteShell,
 } from '@microstore/layouts/react';
-import type { Page } from '@microstore/site-schema';
+import { contrastRatio, type Page } from '@microstore/site-schema';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -33,6 +33,7 @@ import { fontFamilyFor } from '@/lib/fonts';
 import {
   getProduct,
   getProducts,
+  getBio,
   getRecommendations,
   getReviews,
   type Mode,
@@ -671,6 +672,142 @@ export async function ConfirmPage({ params }: Props<{ code: string }>) {
         </>
       )}
     </Shell>
+  );
+}
+
+/** Link in bio: a phone-sized page for Instagram and TikTok visitors. */
+export async function LinksPage({ params }: Props) {
+  const mode = modeOf(await params);
+  const [data, bio] = await Promise.all([loadStore(mode), getBio(mode)]);
+  const { business, theme } = data.config;
+  const href = hrefBuilder(mode);
+  const wa = business.contact.whatsapp.replace(/\D/g, '').replace(/^0/, '92');
+  const money = (v: string) =>
+    `Rs ${Number(v).toLocaleString('en-PK', { maximumFractionDigits: 0 })}`;
+  const socials = (
+    [
+      ['Instagram', business.social.instagram],
+      ['Facebook', business.social.facebook],
+      ['TikTok', business.social.tiktok],
+    ] as const
+  ).filter(([, url]) => Boolean(url));
+  // Merchant colours: pick readable text on the brand colour (WCAG AA).
+  const onPrimary = contrastRatio(theme.primaryColor, '#ffffff') >= 4.5 ? '#ffffff' : '#111827';
+  const button =
+    'flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold shadow-sm transition hover:opacity-90';
+  return (
+    <div
+      className="min-h-dvh px-4 py-10"
+      style={{
+        background: `linear-gradient(180deg, color-mix(in srgb, ${theme.primaryColor} 16%, ${theme.backgroundColor}), ${theme.backgroundColor} 45%)`,
+        color: theme.textColor,
+        fontFamily: fontFamilyFor(theme.fontFamily),
+      }}
+    >
+      <PreviewBanner mode={mode} />
+      <main className="mx-auto w-full max-w-md space-y-6">
+        <header className="text-center">
+          {business.logoUrl ? (
+            <img
+              src={business.logoUrl}
+              alt=""
+              className="mx-auto h-20 w-20 rounded-full bg-white object-contain p-2 shadow-sm"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="mx-auto flex h-20 w-20 items-center justify-center rounded-full text-3xl font-bold shadow-sm"
+              style={{ background: theme.primaryColor, color: onPrimary }}
+            >
+              {business.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+          <h1 className="mt-3 text-2xl font-bold">{business.name}</h1>
+          <p className="mt-1 text-sm opacity-80">
+            {bio.headline || business.tagline || 'Cash on delivery all over Pakistan'}
+          </p>
+        </header>
+        <nav aria-label="Links" className="space-y-3">
+          <Link
+            href={href('/products')}
+            className={button}
+            style={{ background: theme.primaryColor, color: onPrimary }}
+          >
+            Shop all products
+          </Link>
+          {wa ? (
+            <a
+              href={`https://wa.me/${wa}`}
+              className={button}
+              style={{ background: '#15803d', color: '#fff' }}
+            >
+              Order on WhatsApp
+            </a>
+          ) : null}
+          <Link
+            href={href('/track')}
+            className={`${button} bg-white text-neutral-900 ring-1 ring-black/10`}
+          >
+            Track your order
+          </Link>
+        </nav>
+        {bio.products.length ? (
+          <section aria-label="Popular products">
+            <h2 className="mb-3 text-center text-sm font-semibold tracking-wide uppercase opacity-80">
+              Popular right now
+            </h2>
+            <ul className="grid grid-cols-2 gap-3">
+              {bio.products.map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={href(`/products/${encodeURIComponent(p.id)}`)}
+                    className="block overflow-hidden rounded-2xl bg-white text-neutral-900 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5"
+                  >
+                    {p.images[0] ? (
+                      <img
+                        src={p.images[0].url}
+                        alt={p.images[0].alt || p.name}
+                        className="aspect-square w-full object-cover"
+                      />
+                    ) : (
+                      <span className="block aspect-square w-full bg-neutral-100" />
+                    )}
+                    <span className="block p-3">
+                      <span className="line-clamp-2 text-sm font-medium">{p.name}</span>
+                      <span className="mt-1 flex items-baseline gap-1.5">
+                        <span className="font-semibold">{money(p.price)}</span>
+                        {p.compareAtPrice && Number(p.compareAtPrice) > Number(p.price) ? (
+                          <span className="text-xs text-neutral-600 line-through">
+                            {money(p.compareAtPrice)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {socials.length ? (
+          <ul className="flex justify-center gap-4 text-sm font-medium">
+            {socials.map(([name, url]) => (
+              <li key={name}>
+                <a href={url} className="underline underline-offset-4 opacity-80 hover:opacity-100">
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="text-center text-xs opacity-70">
+          <Link href={href('/')} className="underline underline-offset-4">
+            Visit our website
+          </Link>
+        </p>
+      </main>
+      {mode.preview ? null : <VisitBeacon />}
+    </div>
   );
 }
 

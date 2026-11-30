@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
-import { sessionSource, trackStep } from '@/lib/track';
+import { sessionCampaign, sessionSource, trackStep } from '@/lib/track';
 
 const SESSION_KEY = 'ms_visit';
 const SID_KEY = 'ms_sid';
@@ -55,6 +55,7 @@ export function VisitBeacon() {
     }
     const sid = sessionId();
     const source = newVisit ? sessionSource() : null;
+    sessionCampaign();
     send({ newVisit, ...(source ? { source } : {}), ...(sid ? { sid, path: pathname } : {}) });
     // Funnel steps reached by visiting a page.
     if (/^\/products\/[^/]+$/.test(pathname)) trackStep('product');

@@ -22,6 +22,8 @@ import { CheckoutService } from './orders/checkout-service';
 import { OrderTrackingService } from './orders/order-tracking';
 import { AnalyticsService } from './stores/analytics';
 import { CoachService } from './stores/coach';
+import { CampaignService } from './marketing/campaign-service';
+import { SocialService } from './marketing/social-service';
 import { MagicStoreService } from './stores/magic';
 import { MerchantOrderService } from './orders/merchant-orders';
 import { BullOrderSyncQueue, OrderSyncService, type Alert } from './orders/order-sync';
@@ -163,6 +165,8 @@ export function createContainer(
     tracking: new OrderTrackingService(db, getorio, cache),
     analytics,
     coach: new CoachService(db, stores, analytics, catalog, commandLlm, cache),
+    campaigns: new CampaignService(db, stores, catalog, commandLlm),
+    social: new SocialService(db, stores, catalog, commandLlm, cache),
     domains: new DomainService(db, stores, createDnsLookup(), revalidator, {
       rootDomain: env.ROOT_DOMAIN,
       targetIps: env.CUSTOM_DOMAIN_IPS,

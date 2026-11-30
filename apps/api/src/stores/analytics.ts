@@ -39,6 +39,18 @@ export function trafficSource(value: unknown): TrafficSource | null {
 }
 
 /** Counts an order (and its value) for the source its session came from. */
+/** utm_campaign as a short lower-case slug (letters, digits, dashes), or null. */
+export function campaignSlug(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const slug = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return slug || null;
+}
+
 export async function recordSourceOrder(
   db: Db,
   store: { id: string; getorioTenantId: string },

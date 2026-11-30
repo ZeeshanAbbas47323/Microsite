@@ -5,7 +5,7 @@ import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatMoney, toMinor } from '@/lib/money';
-import { sessionSource } from '@/lib/track';
+import { sessionCampaign, sessionSource } from '@/lib/track';
 import { localPhone, useCustomer } from '../account/customer-store';
 import { CartLines, Summary, type AppliedDiscount, type ShippingRules } from './CartView';
 import { cart, useCart } from './cart-store';
@@ -293,6 +293,7 @@ export function CheckoutForm({
       ...(turnstileSiteKey ? { captchaToken: text('cf-turnstile-response') } : {}),
       ...(savedToken() ? { checkoutToken: savedToken() } : {}),
       ...(sessionSource() ? { source: sessionSource() } : {}),
+      ...(sessionCampaign() ? { campaign: sessionCampaign() } : {}),
     };
     try {
       const res = await fetch('/api/storefront/checkout', {

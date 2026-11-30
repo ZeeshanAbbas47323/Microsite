@@ -35,6 +35,8 @@ import { CheckoutService } from '../src/orders/checkout-service';
 import { OrderTrackingService } from '../src/orders/order-tracking';
 import { AnalyticsService } from '../src/stores/analytics';
 import { CoachService } from '../src/stores/coach';
+import { CampaignService } from '../src/marketing/campaign-service';
+import { SocialService } from '../src/marketing/social-service';
 import { MagicStoreService } from '../src/stores/magic';
 import { MerchantOrderService } from '../src/orders/merchant-orders';
 import { InlineOrderSyncQueue, OrderSyncService } from '../src/orders/order-sync';
@@ -70,6 +72,8 @@ const TABLES = [
   'site_versions',
   'store_daily_stats',
   'store_source_stats',
+  'campaign_recipients',
+  'campaigns',
   'domains',
   'stores',
   'merchants',
@@ -176,6 +180,8 @@ export async function createTestApp(
     tracking: new OrderTrackingService(d, getorio, cache),
     analytics,
     coach: new CoachService(d, stores, analytics, catalog, commandLlm, cache, clock),
+    campaigns: new CampaignService(d, stores, catalog, commandLlm, clock),
+    social: new SocialService(d, stores, catalog, commandLlm, cache, clock),
     domains: new DomainService(d, stores, dns, revalidator, {
       rootDomain: ROOT_DOMAIN,
       targetIps: [TARGET_IP],

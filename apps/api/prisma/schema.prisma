@@ -165,6 +165,7 @@ model Store {
   checkouts     AbandonedCheckout[]
   sales         Sale[]
   sourceStats   StoreSourceStat[]
+  campaigns     Campaign[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -291,6 +292,8 @@ model Order {
   /// Fake order shield: 0-100 from order signals; reasons are short merchant-facing lines.
   /// Where the shopper's session came from: instagram, facebook, tiktok, whatsapp, google, direct...
   source          String?       @db.VarChar(20)
+  /// utm_campaign of the session (a WhatsApp campaign or a social post link), lower-case slug.
+  campaign        String?       @db.VarChar(40)
   riskScore       Int           @default(0) @map("risk_score")
   riskLevel       RiskLevel     @default(low) @map("risk_level")
   riskReasons     Json?         @map("risk_reasons")
@@ -318,6 +321,7 @@ model Order {
   @@index([customerId, createdAt])
   @@index([discountId])
   @@index([storeId, riskLevel])
+  @@index([storeId, campaign])
   @@map("orders")
 }
 
@@ -648,4 +652,47 @@ model StoreSourceStat {
 
   @@id([storeId, day, source])
   @@map("store_source_stats")
+}
+
+/// WhatsApp broadcast: one message to a group of customers, sent from the merchant's own WhatsApp.
+model Campaign {
+  id              String   @id @db.Char(36)
+  storeId         String   @map("store_id") @db.Char(36)
+  getorioTenantId String   @map("getorio_tenant_id") @db.VarChar(64)
+  name            String   @db.VarChar(80)
+  /// utm_campaign slug put on the link, unique per store.
+  slug            String   @db.VarChar(40)
+  /// all, repeat, one_time, lapsed, city, subscribers
+  audience        String   @db.VarChar(20)
+  city            String?  @db.VarChar(80)
+  /// Template with {name}, {store}, {link} and {code}.
+  message         String   @db.VarChar(1000)
+  discountCode    String?  @map("discount_code") @db.VarChar(32)
+  /// Getorio product the link opens (else the home page).
+  productId       String?  @map("product_id") @db.VarChar(64)
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  store      Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  recipients CampaignRecipient[]
+
+  @@unique([storeId, slug])
+  @@index([storeId, createdAt])
+  @@map("campaigns")
+}
+
+/// One customer in a campaign; sentAt is set when the merchant opens WhatsApp for them.
+model CampaignRecipient {
+  id         String    @id @db.Char(36)
+  campaignId String    @map("campaign_id") @db.Char(36)
+  customerId String?   @map("customer_id") @db.Char(36)
+  name       String    @db.VarChar(120)
+  /// +923XXXXXXXXX
+  phone      String    @db.VarChar(20)
+  sentAt     DateTime? @map("sent_at") @db.DateTime(3)
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, phone])
+  @@map("campaign_recipients")
 }

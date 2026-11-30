@@ -9,7 +9,7 @@ import { AppError, conflict } from '../lib/errors';
 import { newId, randomToken } from '../lib/ids';
 import { assessRisk } from './risk';
 import { markRecovered } from './abandoned';
-import { recordSourceOrder, trafficSource } from '../stores/analytics';
+import { campaignSlug, recordSourceOrder, trafficSource } from '../stores/analytics';
 import type { LoyaltyService } from '../loyalty/loyalty-service';
 import { runningSales, saleFor, salePrice } from '../sales/sale-service';
 import { storeSettingsSchema } from '../stores/settings';
@@ -67,6 +67,8 @@ export const checkoutBodySchema = z.strictObject({
   checkoutToken: z.string().max(48).optional(),
   /** Traffic source of the shopper's session (analytics). */
   source: z.string().max(20).optional(),
+  /** utm_campaign of the session: which WhatsApp campaign or social post brought the order. */
+  campaign: z.string().max(60).optional(),
 });
 export type CheckoutBody = z.input<typeof checkoutBodySchema>;
 
@@ -234,6 +236,7 @@ export class CheckoutService {
             requestHash,
             status: hold ? 'on_hold' : 'pending_sync',
             source: trafficSource(body.source),
+            campaign: campaignSlug(body.campaign),
             riskScore: risk.score,
             riskLevel: risk.level,
             riskReasons: risk.reasons,

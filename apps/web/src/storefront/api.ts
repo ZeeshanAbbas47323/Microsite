@@ -152,6 +152,10 @@ export async function getReviews(mode: Mode, productId: string): Promise<Reviews
 }
 
 /** "Frequently bought together" for a product page; empty when unavailable. */
+/** Link-in-bio page: the merchant's line and picked products. */
+export const getBio = (mode: Mode) =>
+  get<{ headline: string; products: PublicProduct[] }>('/public/bio', mode);
+
 export async function getRecommendations(mode: Mode, ids: string[]): Promise<PublicProduct[]> {
   try {
     return (

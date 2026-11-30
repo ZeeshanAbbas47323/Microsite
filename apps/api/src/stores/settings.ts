@@ -44,6 +44,13 @@ export const storeSettingsSchema = z.strictObject({
       referralReward: z.number().int().min(0).max(100_000),
     })
     .default({ enabled: false, pointsPerHundred: 2, minRedeem: 100, referralReward: 200 }),
+  /** Link-in-bio page (/links): a line under the store name and the products it shows. */
+  bio: z
+    .strictObject({
+      headline: z.string().trim().max(120),
+      productIds: z.array(z.string().min(1).max(64)).max(8),
+    })
+    .default({ headline: '', productIds: [] }),
 });
 export type StoreSettings = z.infer<typeof storeSettingsSchema>;
 
@@ -58,6 +65,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   assistant: { enabled: true },
   risk: { holdHighRisk: true },
   loyalty: { enabled: false, pointsPerHundred: 2, minRedeem: 100, referralReward: 200 },
+  bio: { headline: '', productIds: [] },
 };
 
 /** Partial update accepted by `PATCH /stores/:id/settings`. */
@@ -72,6 +80,7 @@ export const storeSettingsPatchSchema = z.strictObject({
   assistant: storeSettingsSchema.shape.assistant.unwrap().partial().optional(),
   risk: storeSettingsSchema.shape.risk.unwrap().partial().optional(),
   loyalty: storeSettingsSchema.shape.loyalty.unwrap().partial().optional(),
+  bio: storeSettingsSchema.shape.bio.unwrap().partial().optional(),
   /** Changing it keeps the old subdomain redirecting for 30 days (FR-6.6). */
   subdomain: z.string().optional(),
 });
@@ -85,6 +94,7 @@ export function mergeSettings(current: StoreSettings, patch: StoreSettingsPatch)
     assistant,
     risk,
     loyalty,
+    bio,
     ...rest
   } = patch;
   return storeSettingsSchema.parse({
@@ -95,5 +105,6 @@ export function mergeSettings(current: StoreSettings, patch: StoreSettingsPatch)
     assistant: { ...current.assistant, ...assistant },
     risk: { ...current.risk, ...risk },
     loyalty: { ...current.loyalty, ...loyalty },
+    bio: { ...current.bio, ...bio },
   });
 }

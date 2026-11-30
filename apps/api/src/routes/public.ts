@@ -114,6 +114,17 @@ export async function publicRoutes(app: FastifyInstance, deps: AppDeps) {
     },
   );
 
+  // Link-in-bio page: the store's picks for social media visitors.
+  app.get(
+    '/public/bio',
+    { config: { rateLimit: { max: 300, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { store } = await viewable(request, { allowPreview: true });
+      reply.header('cache-control', 'public, max-age=30');
+      return deps.social.bio(store);
+    },
+  );
+
   const productsQuery = z.object({
     page: z.coerce.number().int().min(1).max(1000).default(1),
     pageSize: z.coerce.number().int().min(1).max(48).default(24),

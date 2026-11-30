@@ -6,6 +6,7 @@
  */
 const SOURCE_KEY = 'ms_src';
 const STEP_KEY = 'ms_steps';
+const CAMPAIGN_KEY = 'ms_cmp';
 
 export type FunnelStep = 'product' | 'cart' | 'checkout';
 
@@ -45,6 +46,20 @@ export function sessionSource(): string | null {
     }
     sessionStorage.setItem(SOURCE_KEY, source);
     return source;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The session's utm_campaign (a WhatsApp campaign, a social post or the bio link), so the order
+ * can say which one brought it. A later tagged link in the same session replaces it.
+ */
+export function sessionCampaign(): string | null {
+  try {
+    const utm = new URLSearchParams(window.location.search).get('utm_campaign')?.trim();
+    if (utm) sessionStorage.setItem(CAMPAIGN_KEY, utm.slice(0, 60));
+    return sessionStorage.getItem(CAMPAIGN_KEY);
   } catch {
     return null;
   }
