@@ -40,7 +40,11 @@ test('theme editor: select, edit, preview, undo; accessible', async ({ page }) =
   });
   expect(created.status()).toBe(201);
 
-  await page.goto('/dashboard/design');
+  // Open the editor the way merchants do: from another dashboard page through the sidebar (a
+  // client-side move from a page with the shell to one without it).
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: 'Online store', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/design$/);
   await expect(page.getByRole('tab', { name: 'Sections' })).toBeVisible();
   const preview = page.frameLocator('iframe[title="Store preview"]').first();
   await expect(preview.getByRole('heading', { level: 1 })).toBeVisible();

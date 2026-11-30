@@ -15,20 +15,58 @@ interface NavItem {
   icon: string;
 }
 
-const NAV: NavItem[] = [
+interface NavGroup extends NavItem {
+  /** Pages under this heading; the heading itself opens the first one. */
+  children?: { href: string; label: string }[];
+}
+
+/** Shopify-style: a few headings, each opening its own pages underneath. */
+const NAV: NavGroup[] = [
   { href: '/dashboard', label: 'Overview', icon: PATHS.home },
   { href: '/dashboard/live', label: 'Live', icon: PATHS.pulse },
-  { href: '/dashboard/orders', label: 'Orders', icon: PATHS.orders },
-  { href: '/dashboard/abandoned', label: 'Abandoned carts', icon: PATHS.cart },
+  {
+    href: '/dashboard/orders',
+    label: 'Orders',
+    icon: PATHS.orders,
+    children: [
+      { href: '/dashboard/orders', label: 'All orders' },
+      { href: '/dashboard/abandoned', label: 'Abandoned carts' },
+    ],
+  },
   { href: '/dashboard/products', label: 'Products', icon: PATHS.products },
-  { href: '/dashboard/customers', label: 'Customers', icon: PATHS.customers },
-  { href: '/dashboard/reviews', label: 'Reviews', icon: PATHS.star },
-  { href: '/dashboard/discounts', label: 'Discounts', icon: PATHS.discounts },
-  { href: '/dashboard/sales', label: 'Flash sales', icon: PATHS.bolt },
-  { href: '/dashboard/loyalty', label: 'Loyalty', icon: PATHS.gift },
-  { href: '/dashboard/design', label: 'Design', icon: PATHS.design },
-  { href: '/dashboard/domains', label: 'Domains', icon: PATHS.domains },
+  {
+    href: '/dashboard/customers',
+    label: 'Customers',
+    icon: PATHS.customers,
+    children: [
+      { href: '/dashboard/customers', label: 'All customers' },
+      { href: '/dashboard/reviews', label: 'Reviews' },
+      { href: '/dashboard/loyalty', label: 'Loyalty' },
+    ],
+  },
+  {
+    href: '/dashboard/discounts',
+    label: 'Marketing',
+    icon: PATHS.megaphone,
+    children: [
+      { href: '/dashboard/discounts', label: 'Discounts' },
+      { href: '/dashboard/sales', label: 'Flash sales' },
+    ],
+  },
+  {
+    href: '/dashboard/design',
+    label: 'Online store',
+    icon: PATHS.design,
+    children: [
+      { href: '/dashboard/design', label: 'Design' },
+      { href: '/dashboard/domains', label: 'Domains' },
+    ],
+  },
 ];
+/** Every page as one flat row (phones scroll it sideways). */
+const FLAT: NavItem[] = NAV.flatMap((g) =>
+  g.children ? g.children.map((c) => ({ ...c, icon: g.icon })) : [g],
+);
 const SETTINGS: NavItem = { href: '/dashboard/settings', label: 'Settings', icon: PATHS.settings };
 const ADMIN: NavItem = { href: '/dashboard/admin', label: 'Admin', icon: PATHS.admin };
 
@@ -52,6 +90,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const onboarding = pathname.startsWith('/dashboard/onboarding');
   // Platform admins usually have no store of their own.
   const adminPage = pathname.startsWith('/dashboard/admin');
+  // Sidebar groups opened by hand. Every hook stays above the early returns below (the design
+  // editor renders without the shell), so the hook order never changes between pages.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!store && !onboarding && !(adminPage && isAdmin))
@@ -91,6 +132,70 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </span>
           {t(item.label)}
         </Link>
+      </li>
+    );
+  };
+
+  const groupActive = (g: NavGroup) =>
+    g.children ? g.children.some((c) => isActive(c.href)) : isActive(g.href);
+
+  const group = (g: NavGroup) => {
+    if (!g.children) return link(g);
+    const active = groupActive(g);
+    const open = active || expanded.has(g.label);
+    const listId = `nav-${g.label.toLowerCase().replace(/\s+/g, '-')}`;
+    return (
+      <li key={g.label}>
+        <div className="flex items-center">
+          <Link
+            href={g.href}
+            className={`flex h-9 min-w-0 flex-1 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-sm ${active ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-700 hover:bg-neutral-200/60 hover:text-neutral-900'}`}
+          >
+            <span className={active ? 'text-neutral-900' : 'text-neutral-500'}>
+              <Icon d={g.icon} className="h-[18px] w-[18px]" />
+            </span>
+            {t(g.label)}
+          </Link>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-label={`${open ? t('Hide') : t('Show')} ${t(g.label)}`}
+            disabled={active}
+            onClick={() =>
+              setExpanded((s) => {
+                const next = new Set(s);
+                if (next.has(g.label)) next.delete(g.label);
+                else next.add(g.label);
+                return next;
+              })
+            }
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-0"
+          >
+            <Icon
+              d={PATHS.chevron}
+              className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`}
+            />
+          </button>
+        </div>
+        {open ? (
+          <ul id={listId} className="mb-1 ms-[19px] space-y-0.5 border-s border-neutral-300 ps-2.5">
+            {g.children.map((c) => {
+              const on = isActive(c.href);
+              return (
+                <li key={c.href}>
+                  <Link
+                    href={c.href}
+                    {...(on ? { 'aria-current': 'page' as const } : {})}
+                    className={`flex h-8 items-center rounded-lg px-2.5 text-sm ${on ? 'bg-white font-semibold text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-neutral-200/70' : 'text-neutral-700 hover:bg-neutral-200/60 hover:text-neutral-900'}`}
+                  >
+                    {t(c.label)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </li>
     );
   };
@@ -169,13 +274,16 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             aria-label={t('Dashboard')}
             className="overflow-x-auto px-2 pb-2 md:flex-1 md:overflow-y-auto md:pt-2"
           >
-            <ul className="flex gap-0.5 md:flex-col">
-              {NAV.map(link)}
+            {/* Phones: one sideways-scrolling row of every page. */}
+            <ul className="flex gap-0.5 md:hidden">
+              {FLAT.map(link)}
               {isAdmin ? link(ADMIN) : null}
-              {/* On phones the bottom block is hidden, so Settings joins the scrolling row. */}
-              <li className="md:hidden">
-                <ul className="flex">{link(SETTINGS)}</ul>
-              </li>
+              {link(SETTINGS)}
+            </ul>
+            {/* Larger screens: headings with their pages underneath. */}
+            <ul className="hidden flex-col gap-0.5 md:flex">
+              {NAV.map(group)}
+              {isAdmin ? link(ADMIN) : null}
             </ul>
 
             {store.url && store.status === 'published' ? (
