@@ -190,7 +190,7 @@ export function createContainer(
     metricsToken: env.METRICS_TOKEN,
     adminQueues: [queue.queue, notifications.queue],
     corsOrigins: env.CORS_ORIGINS,
-    secureCookies: env.NODE_ENV === 'production',
+    secureCookies: env.NODE_ENV === 'production' || env.SECURE_COOKIES,
   };
 
   return {

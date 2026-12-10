@@ -11,3 +11,8 @@
 apps/api/src/generated
 **/test-results
 **/playwright-report
+
+# Deploy secrets and backups (deploy/vps)
+**/.env
+deploy/vps/s3.json
+deploy/vps/backups

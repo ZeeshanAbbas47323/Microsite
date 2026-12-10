@@ -1,0 +1,20 @@
+# HTTPS for every host: the dashboard (app.<ROOT_DOMAIN>), each store's subdomain and verified
+# custom domains. Certificates are issued on first visit, but only for hosts the API approves
+# (GET /api/v1/public/tls/ask), so nobody can make the server request certificates for others.
+{
+	on_demand_tls {
+		ask http://api:4000/api/v1/public/tls/ask
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+http:// {
+	redir https://{host}{uri} permanent
+}

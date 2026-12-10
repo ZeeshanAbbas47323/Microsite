@@ -72,6 +72,11 @@ export const envSchema = z
       .string()
       .regex(/^[a-z0-9-]{1,40}$/)
       .default('microstore'),
+    /** Secure-only session cookies outside production too (a staging server behind HTTPS). */
+    SECURE_COOKIES: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     /** Run the background workers inside the API process (dev). In production run `worker.js` separately. */
     RUN_WORKER_IN_PROCESS: z
       .enum(['true', 'false'])
