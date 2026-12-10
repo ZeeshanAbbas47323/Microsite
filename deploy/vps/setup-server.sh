@@ -51,7 +51,18 @@ rand() { openssl rand -hex "${1:-24}"; }
 
 if [ ! -f .env ]; then
   echo "==> Writing deploy/vps/.env"
-  ip="$(curl -4 -fsS https://api.ipify.org)"
+  # The server's public IPv4: PUBLIC_IP=1.2.3.4 bash setup-server.sh, else ask a few lookup
+  # services (some networks block one or another).
+  ip="${PUBLIC_IP:-}"
+  for url in https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com https://checkip.amazonaws.com; do
+    [ -n "$ip" ] && break
+    ip="$(curl -4 -fsS --max-time 8 "$url" 2>/dev/null | tr -d '[:space:]')" || ip=""
+  done
+  if ! [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    echo "Could not find this server's public IPv4. Run again with it set, e.g.:" >&2
+    echo "  PUBLIC_IP=1.2.3.4 bash deploy/vps/setup-server.sh" >&2
+    exit 1
+  fi
   cat > .env <<EOF
 # Created by setup-server.sh. Keep this file private; it is git-ignored.
 PUBLIC_IP=${ip}
