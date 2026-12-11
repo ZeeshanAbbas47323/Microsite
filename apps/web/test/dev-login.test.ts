@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { devLoginEnabled, isLocalHost, signDemoSsoToken } from '../src/lib/dev-login';
+import { devLoginEnabled, isLocalHost, signDemoSsoToken, stagingLogin } from '../src/lib/dev-login';
 
 describe('dev demo login', () => {
   it('is off unless explicitly enabled with a shared secret', () => {
@@ -33,5 +33,46 @@ describe('dev demo login', () => {
       exp: now / 1000 + 60,
     });
     expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe('staging login link', () => {
+  const KEY = 'k'.repeat(32);
+  const env = { STAGING_LOGIN_KEY: KEY, SSO_SHARED_SECRET: 'secret-0123456789' };
+  const url = (q: string) => new URL(`https://app.example.test/api/staging-login?${q}`);
+
+  it('is off without a long key and the shared secret, and hides a wrong key', () => {
+    expect(stagingLogin(url(`key=${KEY}`), {}).status).toBe(404);
+    expect(stagingLogin(url('key=short'), { ...env, STAGING_LOGIN_KEY: 'short' }).status).toBe(404);
+    expect(stagingLogin(url(`key=${KEY}`), { STAGING_LOGIN_KEY: KEY }).status).toBe(404);
+    expect(stagingLogin(url('key=wrong'), env).status).toBe(404);
+    expect(stagingLogin(url(''), env).status).toBe(404);
+  });
+
+  it('signs the demo merchant by default and any valid account on request', () => {
+    const now = Date.UTC(2026, 11, 11, 10, 0, 0);
+    const demo = stagingLogin(url(`key=${KEY}`), env, now);
+    expect(demo).toMatchObject({
+      status: 200,
+      claims: { getorioTenantId: 'tenant-demo', getorioUserId: 'demo-owner', role: 'owner' },
+    });
+    const custom = stagingLogin(url(`key=${KEY}&tenant=shop-ali&user=ali&role=staff`), env, now);
+    if (custom.status !== 200) throw new Error('expected a token');
+    const [h, p, sig] = custom.token.split('.') as [string, string, string];
+    expect(
+      createHmac('sha256', env.SSO_SHARED_SECRET).update(`${h}.${p}`).digest('base64url'),
+    ).toBe(sig);
+    expect(JSON.parse(Buffer.from(p, 'base64url').toString())).toMatchObject({
+      getorioTenantId: 'shop-ali',
+      getorioUserId: 'ali',
+      role: 'staff',
+      exp: now / 1000 + 60,
+    });
+  });
+
+  it('rejects odd account names and roles', () => {
+    expect(stagingLogin(url(`key=${KEY}&tenant=a b`), env).status).toBe(400);
+    expect(stagingLogin(url(`key=${KEY}&user=${'x'.repeat(65)}`), env).status).toBe(400);
+    expect(stagingLogin(url(`key=${KEY}&role=root`), env).status).toBe(400);
   });
 });

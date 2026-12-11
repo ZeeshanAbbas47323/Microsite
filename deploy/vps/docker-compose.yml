@@ -125,6 +125,9 @@ services:
       DASHBOARD_HOSTS: app.${ROOT_DOMAIN}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET}
       IMAGE_HOSTS: placehold.co
+      # Staging sign-in links: GET https://app.<ROOT_DOMAIN>/api/staging-login?key=<STAGING_LOGIN_KEY>
+      SSO_SHARED_SECRET: ${SSO_SHARED_SECRET}
+      STAGING_LOGIN_KEY: ${STAGING_LOGIN_KEY:-}
     depends_on:
       api: { condition: service_started }
 

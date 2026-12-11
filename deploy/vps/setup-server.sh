@@ -78,6 +78,8 @@ MYSQL_ROOT_PASSWORD=$(rand)
 SESSION_SECRET=$(rand 32)
 SSO_SHARED_SECRET=$(rand 32)
 REVALIDATE_SECRET=$(rand 24)
+# Sign-in link endpoint for the team: https://app.<ROOT_DOMAIN>/api/staging-login?key=<this>
+STAGING_LOGIN_KEY=$(rand 24)
 S3_ACCESS_KEY=$(rand 10)
 S3_SECRET_KEY=$(rand 24)
 
